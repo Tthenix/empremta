@@ -86,7 +86,16 @@ Objetivo: más rutas en Mendoza, la primera fuera de la provincia y el producto 
 
 ### En cuánto tiempo se recupera
 - **Escenario mínimo:** a los 9 meses se invirtieron USD 3.440 y entraron USD 4.531. **Se recupera hacia el final del Hito 2.**
-- **Con estipendio:** en 18 meses se invierten USD 23.560 y entran USD 14.716. Desde el año 3 queda un excedente de unos USD 5.500 por año. **Se recupera alrededor del mes 37: unos 3 años.** Por eso buscamos que el Hito 1 se financie con fondos no reembolsables (del ecosistema Stellar, de innovación o de impacto social), y que los siguientes se financien cada vez más con ingresos propios.
+- **Con estipendio:** en 18 meses se invierten USD 23.560 y entran USD 14.716. Desde el año 3 queda un excedente de unos USD 5.500 por año. **Se recupera alrededor del mes 37: unos 3 años.** Por eso el Hito 1 lo vamos a pedir a un **Instaward de Stellar** (los USD 3.680 con estipendio entran completos), y los siguientes se van a financiar cada vez más con ingresos propios.
+
+### Cómo se financia cada etapa
+
+| Etapa | Fuente |
+|---|---|
+| Hoy | Hackathon: Empremta funciona de punta a punta en testnet |
+| Hito 1 · Piloto real | Instaward de Stellar, con mentoría de los Embajadores locales |
+| Hitos 2 y 3 · Escala | SCF (Stellar Community Fund), más los primeros ingresos por patrocinios y rutas |
+| Después | Ingresos propios: el punto de equilibrio es de 16 paradas patrocinadas y 6 rutas en mantenimiento |
 
 ### Qué pasa si algo no sale (escenario mínimo, 18 meses)
 
@@ -109,7 +118,7 @@ Con el estipendio del equipo más hosting (unos USD 11.000 por año), el punto d
 | Supuesto | Valor usado | Cómo lo validamos |
 |---|---|---|
 | Patrocinio por parada | USD 500 por año | Carta de intención de un patrocinador en el Hito 1. |
-| Precio de una ruta (armado + 1 año) | USD 1.500 | Carta de intención de una institución en el Hito 1. |
+| Precio de una ruta (armado, con el primer año incluido) | USD 1.500; después, USD 500 por año | Carta de intención de una institución en el Hito 1. |
 | Mantenimiento anual por ruta | USD 500 | Igual que el anterior. |
 | Rutas completadas por mes | 50 en el Hito 2, 200 en el Hito 3, 500 en el año 3 | Medición real en el piloto. |
 | Ticket promedio | ARS 8.000; con el 10 % de descuento, el visitante paga ARS 7.200 (USD 5,14 a ARS 1.400 por USDC) | Datos reales de Einstein Coffee Club. |
