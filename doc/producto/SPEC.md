@@ -40,7 +40,7 @@
 
 ## 2\. Problema y comunidad
 
-- **Comunidad:** los veteranos de Malvinas de Mendoza. Según declaraciones públicas de la agrupación Veteranos Unidos por Malvinas de Mendoza, en la provincia hubo 456 veteranos y hoy quedan unos 340\. La memoria viva se está perdiendo.  
+- **Comunidad:** los veteranos de Malvinas de Mendoza. Según Mendoza Post (2/4/2025), en la provincia hubo 456 veteranos y hoy quedan unos 340 (339). La memoria viva se está perdiendo.  
 - **Territorio:** Mendoza ya tiene lugares de memoria de Malvinas, pero están desconectados entre sí. No hay un circuito, ni relatos accesibles en el lugar, ni un mecanismo que haga volver valor económico a los veteranos.  
   - Memorial Malvinas Argentinas, Parque Central (Ciudad de Mendoza). Tiene los nombres de los 15 caídos mendocinos.  
   - Plaza Héroes de Malvinas, IV Brigada Aérea, El Plumerillo. Tiene aviones expuestos (A-4C, Mirage III, MS-760).  

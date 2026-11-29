@@ -1,6 +1,6 @@
 # Auditoría Stellar contra las skills oficiales del SDF
 
-Auditoría de la integración clásica de Stellar en testnet, comparada con las skills oficiales `assets`, `dapp`, `data`, `standards` y la parte USDC de `cross-chain`. Cuando una recomendación general choca con `SPEC.md`, gana el SPEC: solo testnet, solo operaciones clásicas, sin Soroban y sin exposición de la secreta del visitante.
+Auditoría de la integración clásica de Stellar en testnet, comparada con las skills oficiales `assets`, `dapp`, `data`, `standards` y la parte USDC de `cross-chain`. Cuando una recomendación general choca con `doc/producto/SPEC.md`, gana el SPEC: solo testnet, solo operaciones clásicas, sin Soroban y sin exposición de la secreta del visitante.
 
 **Resultado:** 8 áreas OK, 7 mejoras identificadas (5 corregidas, 2 diferidas), 1 riesgo aceptado/diferido. Esta auditoría sirve como evidencia de pitch: la integración fue revisada contra las skills oficiales de Stellar.
 

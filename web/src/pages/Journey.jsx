@@ -133,7 +133,7 @@ export default function Journey() {
   const usdc = Number(account?.usdc || 0)
   const costo = config?.costoCanje ?? 30
   const canRedeem = huellas >= costo
-  const centro = config?.centroLabel || 'Centro de Veteranos'
+  const centro = config?.centroLabel || 'Centro de Veteranos (cuenta de demostración)'
   const shopName = merchants.length === 1 ? merchants[0].nombre : 'un comercio adherido'
 
   return (
@@ -216,7 +216,7 @@ export default function Journey() {
         ) : (
           <p>
             Cuando tengas las {stops.length || 3} huellas vas a tener un {config?.descuentoPct ?? 10}% de
-            descuento (hasta ${config?.descuentoMaxArs ?? '2000'}) en comercios adheridos. El comercio aporta al {centro}.{' '}
+            descuento (hasta ${config?.descuentoMaxArs ?? '2000'}) en comercios adheridos. Al canjear, el comercio aporta un 5 % de lo que pagás al {centro}.{' '}
             {visited < (stops.length || 3) && (
               <strong>
                 Te {(stops.length || 3) - visited === 1 ? 'falta' : 'faltan'} {(stops.length || 3) - visited}.

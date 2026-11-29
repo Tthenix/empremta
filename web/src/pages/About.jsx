@@ -22,8 +22,9 @@ export default function About() {
         <p>
           La Ruta de la Memoria conecta lugares de memoria de Malvinas en Mendoza. En cada parada
           se puede leer el relato del lugar y registrar la visita. Ese recorrido se puede canjear
-          por un descuento en comercios adheridos, y cada pago destina una parte al centro de
-          veteranos de forma pública y verificable en Stellar.
+          por un descuento en comercios adheridos: el visitante paga en pesos como siempre y el
+          comercio aporta un 5 % de lo pagado al Centro de Veteranos (cuenta de demostración), de
+          forma pública y verificable en Stellar.
         </p>
         <p>
           No se inventan testimonios, citas ni biografías. La reseña de cada monumento se basa en

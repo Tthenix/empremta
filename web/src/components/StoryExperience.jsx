@@ -29,7 +29,7 @@ function buildChapters(stop, exp) {
   if (stop.historia && !isPlaceholder(stop.historia)) {
     chapters.push({
       id: 'voz',
-      kicker: 'Voz de un veterano',
+      kicker: 'Testimonio de un veterano',
       title: stop.testimonioDe ? `Testimonio de ${stop.testimonioDe}` : 'En primera persona',
       paragraphs: stop.historia.split('\n\n'),
       voice: true,

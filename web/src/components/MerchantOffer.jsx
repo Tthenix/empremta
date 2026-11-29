@@ -7,7 +7,7 @@ export function MerchantLogo({ merchant, size = 56 }) {
 export default function MerchantOffer({ merchants, config, ready = false }) {
   if (!merchants.length) return null
   const pct = config?.descuentoPct ?? 10
-  const centro = config?.centroLabel || 'Centro de Veteranos'
+  const centro = config?.centroLabel || 'Centro de Veteranos (cuenta de demostración)'
   return (
     <div className={ready ? 'merchant-offer is-ready' : 'merchant-offer'}>
       {merchants.map((m) => (
@@ -20,8 +20,8 @@ export default function MerchantOffer({ merchants, config, ready = false }) {
         </div>
       ))}
       <p className="merchant-offer-text">
-        {ready ? 'Ya completaste la ruta: el descuento es tuyo.' : 'Para quienes completan las tres huellas.'} Cada compra
-        además aporta al {centro}.
+        {ready ? 'Ya completaste la ruta: el descuento es tuyo.' : 'Para quienes completan las tres huellas.'} Al canjear
+        tus huellas, el comercio aporta un 5 % de lo que pagás al {centro}.
       </p>
     </div>
   )

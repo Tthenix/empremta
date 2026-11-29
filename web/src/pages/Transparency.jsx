@@ -79,7 +79,7 @@ export default function Transparency() {
       <header className="transparency-hero">
         <h1>Aportes a veteranos</h1>
         <p className="lede">
-          Cada pago de la ruta destina una parte al {centroLabel}. El total y cada transferencia
+          Cada canje de la ruta registra el aporte del comercio (5 % de lo que paga el visitante) al {centroLabel}. El total y cada transferencia
           quedan visibles en la red Stellar (testnet).
         </p>
       </header>
@@ -132,7 +132,7 @@ export default function Transparency() {
         {!data.porComercio?.length ? (
           <div className="empty-state">
             <p className="empty-title">Todavía no hay pagos registrados</p>
-            <p>Cuando un comercio reciba un pago de la ruta, su aporte va a aparecer acá.</p>
+            <p>Cuando un comercio registre un canje de la ruta, su aporte va a aparecer acá.</p>
           </div>
         ) : (
           <ul className="commerce-breakdown">
@@ -160,7 +160,7 @@ export default function Transparency() {
         {!hasPayments ? (
           <div className="empty-state">
             <p className="empty-title">Todavía no hay pagos registrados</p>
-            <p>Cada pago va a tener su enlace público para verificarlo en Stellar.</p>
+            <p>Cada aporte va a tener su enlace público para verificarlo en Stellar.</p>
           </div>
         ) : (
           <ul className="payment-list">

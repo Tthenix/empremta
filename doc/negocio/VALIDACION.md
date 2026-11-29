@@ -18,7 +18,7 @@ Estado: primeras pruebas con personas externas al equipo realizadas. Solo se reg
 - **Fecha / lugar:** 27/11/2026, Einstein Coffee Club (Mendoza).
 - **Qué hizo:** generó el QR de canje en la caja y vio cómo se canjeaban las Huellas.
 - **Qué preguntó:** cómo le llega la plata al comercio.
-- **Qué entendió:** al explicarle que el descuento lo ahorra el visitante y que el comercio aporta un 5 % al centro de veteranos por Stellar, le quedó claro.
+- **Qué entendió:** al explicarle que el descuento lo ahorra el visitante y que el comercio aporta un 5 % de lo que paga el visitante al Centro de Veteranos (cuenta de demostración) por Stellar, le quedó claro.
 - **Qué cambiamos por esto:** al comercio hay que explicarle el flujo del dinero desde el principio. Lo sumamos al pitch, al README y a la presentación, con un ejemplo concreto: en un café de $10.000, el visitante paga $9.000 y al centro le llegan $450.
 
 ## Lo que aprendimos

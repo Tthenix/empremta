@@ -25,8 +25,10 @@ When the API (`feat(m4)`) is ready:
 |------|------|
 | `/` | Home + map + progress |
 | `/v/:stopId?c=CODE` | Stop + register visit |
+| `/escanear` | QR scanner |
 | `/recorrido` | Journey, balances, backup key |
-| `/pagar?m&monto&ref` | Pay with breakdown |
+| `/canjear?m&monto&ref` | Primary redemption (burns Huellas + merchant USDC contribution) |
+| `/pagar?m&monto&ref` | Legacy/advanced USDC payment with breakdown |
 | `/comercio/:id` | Merchant cash register + QR |
 | `/transparencia` | Public totals |
 | `/acerca` | About |

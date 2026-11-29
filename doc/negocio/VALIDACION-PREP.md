@@ -1,7 +1,7 @@
 # Preparación de validación — Ruta de la Memoria de Malvinas
 
 Fecha de preparación: 2026-11-27  
-Estado: borrador de trabajo para llamadas/visitas del viernes.  
+Estado: borrador de preparación (27/11/2026) previo a las pruebas de campo; los resultados reales están en `VALIDACION.md`.  
 Criterio: solo se copia información publicada públicamente. Cuando un dato no pudo verificarse en una fuente suficientemente confiable, se marca **no verificado** en lugar de completarlo.
 
 ## 1. Contactos públicos de organizaciones y oficinas

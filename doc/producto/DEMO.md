@@ -11,7 +11,7 @@
 
 `/pagar` y “Cargar saldo de prueba” siguen funcionando como demo avanzada del flujo USDC original.
 
-# DEMO — guion de 3 minutos
+# Respaldo técnico: guion anterior (/pagar en USDC)
 
 Objetivo: mostrar que una visita a lugares de memoria se convierte en apoyo económico verificable para veteranos, sin que la persona visitante tenga que entender cripto.
 
@@ -37,7 +37,7 @@ Objetivo: mostrar que una visita a lugares de memoria se convierte en apoyo econ
 Estas URLs equivalen a escanear los QR impresos **con el `.env` actual de esta worktree**. Si se regenera `QR_SECRET` o se despliega en otra URL, usar los enlaces que imprime `npm run qr` en el PDF/PNG y reemplazar el dominio:
 
 - Parque Central / pc: `http://localhost:3000/v/pc?c=607fa0c7fbacfcbe`
-- Plaza Uncal / plu: `http://localhost:3000/v/plu?c=8674be7638a7b6cb`
+- Plaza Héroes de Malvinas / plu: `http://localhost:3000/v/plu?c=8674be7638a7b6cb`
 - Coquimbito / coq: `http://localhost:3000/v/coq?c=fa1850502e99d539`
 
 ## Guión
@@ -50,7 +50,7 @@ Decir:
 
 > “Esta es una ruta de memoria de Malvinas en Mendoza. En cada parada la persona lee una historia y deja registrado su paso. Ese registro no es solo simbólico: después se transforma en apoyo económico verificable para veteranos.”
 
-Mostrar el mapa y aclarar que los textos históricos actuales son placeholders hasta validar testimonios reales.
+Mostrar el mapa y aclarar que los testimonios citados provienen de *Ecos de Malvinas* (EdiUC, 2023) con autorización en gestión.
 
 ### 0:20–1:05 — Visita y prueba on-chain
 
@@ -110,7 +110,7 @@ Decir:
 
 Decir:
 
-> “Los contenidos históricos todavía son placeholders porque no vamos a inventar testimonios. El próximo paso humano es validar el tono con veteranos, reemplazar los textos por historias cedidas con permiso y probar con un comercio real. La infraestructura ya funciona de punta a punta en Stellar testnet.”
+> “Los testimonios son extractos citados del libro Ecos de Malvinas (EdiUC, 2023) con autorización en gestión; no inventamos testimonios. El próximo paso humano es validar el tono con veteranos y sumar historias cedidas con permiso y probar con un comercio real. La infraestructura ya funciona de punta a punta en Stellar testnet.”
 
 ## Paso opcional de 30 segundos — control del centro sobre HUELLA
 
@@ -133,6 +133,6 @@ Decir:
 
 ## Links de evidencia técnica
 
-Si falla la red durante la filmación, usar los hashes reales ya verificados en `PROGRESS.md`, especialmente el pago atómico:
+Si falla la red durante la filmación, usar los hashes reales ya verificados en `doc/producto/PROGRESS.md`, especialmente el pago atómico:
 
 https://stellar.expert/explorer/testnet/tx/d2c5b5f8ab4fff642c707d4f9c1775063b0f290c673955dc8bf98606a9e08de3

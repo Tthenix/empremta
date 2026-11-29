@@ -2,7 +2,7 @@
 
 # Empremta · Ruta de la Memoria · Malvinas · Mendoza
 
-App web para recorrer los lugares de memoria de Malvinas en Mendoza: el Memorial del Parque Central, la Plaza Héroes de Malvinas en El Plumerillo y el monumento de Coquimbito. En cada parada, un QR abre la historia del lugar y la voz de un veterano, y la visita queda registrada en Stellar testnet como `HUELLA`. Al completar las 3 paradas, la persona obtiene un descuento en un comercio adherido: **paga en pesos, como siempre**, y canjea sus Huellas en una sola transacción atómica que las quema y lleva el aporte del comercio al Centro de Veteranos (cuenta de demostración). Todo es públicamente verificable.
+App web para recorrer los lugares de memoria de Malvinas en Mendoza: el Memorial del Parque Central, la Plaza Héroes de Malvinas en El Plumerillo y el monumento de Coquimbito. En cada parada, un QR abre la historia del lugar y el testimonio escrito de un veterano (extractos citados de *Ecos de Malvinas*, EdiUC, 2023), y la visita queda registrada en Stellar testnet como `HUELLA`. Al completar las 3 paradas, la persona obtiene un descuento en un comercio adherido: **paga en pesos, como siempre**, y canjea sus Huellas en una sola transacción atómica que las quema y lleva el aporte del comercio al Centro de Veteranos (cuenta de demostración). Todo es públicamente verificable.
 
 > Estado de red: **solo Stellar testnet**. El servidor se niega a arrancar si `HORIZON_URL` no contiene `testnet`.
 

@@ -58,7 +58,7 @@
 - [ ] Ir al Memorial con el QR impreso en la mano; no pegar nada en el monumento.
 - [ ] Probar con una persona externa en el lugar y filmarla con permiso.
 - [ ] Probar cobro con el comercio.
-- [ ] Completar `VALIDACION.md`, grabar el video y entregar en Apex antes de las 22:00.
+- [ ] Completar `doc/negocio/VALIDACION.md`, grabar el video y entregar en Apex antes de las 22:00.
 
 ## Verificación noche 2 — UX polish + investigación (2026-11-27)
 - `npm --prefix web run build`: OK. Bundle inicial `index` 296.97 kB minificado / 94.32 kB gzip; `wallet` diferido 292.92 kB / 71.26 kB gzip; `StopMap` diferido 153.77 kB / 45.16 kB gzip.

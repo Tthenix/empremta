@@ -1,7 +1,7 @@
 # API Contract (frozen — shared by Devin and Cursor)
 
-Source of truth for request/response shapes of SPEC.md §8. Devin implements it in `server/`; Cursor consumes it from `web/` (with a mock until Devin's `feat(m4)` commit lands).
-Changing a shape requires updating this file in the same commit and noting it in `DECISIONES.md`.
+Source of truth for request/response shapes of `doc/producto/SPEC.md` §8. Devin implements it in `server/`; Cursor consumes it from `web/` (with a mock until Devin's `feat(m4)` commit lands).
+Changing a shape requires updating this file in the same commit and noting it in `doc/producto/DECISIONES.md`.
 
 All amounts are **strings** with up to 7 decimals (e.g. `"2.5000000"` or `"2.50"`). All errors are:
 
@@ -131,5 +131,6 @@ Additive non-JSON metadata endpoint. Responds `200 text/plain; charset=utf-8` wi
 
 ## QR / URLs
 - Stop QR: `${PUBLIC_BASE_URL}/v/${stopId}?c=${HMAC_SHA256(QR_SECRET, stopId).hex.slice(0,16)}`
-- Payment QR: `${PUBLIC_BASE_URL}/pagar?m=${merchantId}&monto=${amount}&ref=${ref}`
+- Redemption QR (primary): `${PUBLIC_BASE_URL}/canjear?m=${merchantId}&monto=${amountArs}&ref=${ref}`
+- Payment QR (legacy/demo): `${PUBLIC_BASE_URL}/pagar?m=${merchantId}&monto=${amount}&ref=${ref}`
 

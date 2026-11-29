@@ -170,4 +170,4 @@ Notas:
 ### Resultado visual y detector
 
 - Detector mecánico Impeccable sobre los archivos modificados de la ronda: `[]` (sin hallazgos).
-- Verificación manual renderizada a 375 px y desktop documentada en `PROGRESS.md` al cierre de la ronda.
+- Verificación manual renderizada a 375 px y desktop documentada en `doc/producto/PROGRESS.md` al cierre de la ronda.
