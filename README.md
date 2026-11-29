@@ -6,7 +6,7 @@ App web para recorrer los lugares de memoria de Malvinas en Mendoza: el Memorial
 
 > Estado de red: **solo Stellar testnet**. El servidor se niega a arrancar si `HORIZON_URL` no contiene `testnet`.
 
-**Documentos del proyecto:** [Modelo de negocio](#modelo-de-negocio) · [Plan de inversión](PLAN_DE_INVERSION.md) · [Validación](VALIDACION.md) · [Fuentes del contenido](STORYTELLING.md)
+**Documentos del proyecto:** [Arquitectura Stellar](doc/stellar/ARQUITECTURA-STELLAR.md) · [Auditoría Stellar](doc/stellar/STELLAR-AUDIT.md) · [Modelo de negocio](#modelo-de-negocio) · [Plan de inversión](doc/negocio/PLAN_DE_INVERSION.md) · [Validación](doc/negocio/VALIDACION.md) · [Fuentes del contenido](doc/producto/STORYTELLING.md) · [Índice completo (`doc/`)](doc/README.md)
 
 ## Qué demuestra Stellar
 
@@ -16,6 +16,8 @@ Las Huellas solas podrían ser una tabla más, pero dos cosas no se reemplazan c
 2. **El centro es el emisor de HUELLA,** con `AUTH_REQUIRED` y `AUTH_REVOCABLE`: controla quién puede tener el asset, y cualquiera puede auditar los movimientos en stellar.expert.
 
 El visitante no necesita entender nada de cripto: la creación de su cuenta y los trustlines están patrocinados, y las operaciones usan fee-bump. Su clave secreta queda solo en su navegador.
+
+> La explicación técnica completa de cuentas, assets, transacciones, fee-bump, Horizon, SEP-1 y controles de seguridad está en [**doc/stellar/ARQUITECTURA-STELLAR.md**](doc/stellar/ARQUITECTURA-STELLAR.md).
 
 ## Flujo del canje
 
@@ -45,13 +47,13 @@ con el hash verificable en stellar.expert
 
 El descuento y el aporte son dos cosas distintas, y las dos las pone el comercio:
 
-| | Monto | Quién / dónde |
-|---|---|---|
-| Ticket | $10.000 | |
-| Descuento 10 % | −$1.000 | Lo ahorra el visitante: no va a nadie. Tope de $2.000 |
-| El visitante paga | $9.000 | En pesos, como siempre (efectivo, tarjeta) |
-| Aporte a los veteranos (5 % de $9.000) | $450 ≈ 0,32 USDC | Del comercio al Centro de Veteranos, por Stellar |
-| Huellas | 30 | Se queman |
+|                                        | Monto            | Quién / dónde                                         |
+| -------------------------------------- | ---------------- | ----------------------------------------------------- |
+| Ticket                                 | $10.000          |                                                       |
+| Descuento 10 %                         | −$1.000          | Lo ahorra el visitante: no va a nadie. Tope de $2.000 |
+| El visitante paga                      | $9.000           | En pesos, como siempre (efectivo, tarjeta)            |
+| Aporte a los veteranos (5 % de $9.000) | $450 ≈ 0,32 USDC | Del comercio al Centro de Veteranos, por Stellar      |
+| Huellas                                | 30               | Se queman                                             |
 
 En Stellar pasa solo la última parte, en una sola transacción: se queman las 30 Huellas y el comercio manda los 0,32 USDC al Centro. Al comercio le cuesta $1.000 de descuento y $450 de aporte, y a cambio gana un cliente que vino por la ruta.
 
@@ -66,7 +68,7 @@ Lo probamos con personas ajenas al equipo:
 - **En el Memorial del Parque Central**, con una persona que entrevistamos: recorrió la historia y dejó su huella sin trabarse. Le pareció muy intuitiva y nos dijo que no se imaginaba toda la historia que hay detrás del Memorial.
 - **En Einstein Coffee Club**, con el empleado de la caja: probó el canje y preguntó cómo le llega la plata al comercio. Al explicárselo, le quedó clarísimo. Aprendimos que al comercio hay que explicarle el flujo del dinero desde el principio.
 
-La próxima prueba, la más importante, es con veteranos de Malvinas. El detalle está en [VALIDACION.md](VALIDACION.md).
+La próxima prueba, la más importante, es con veteranos de Malvinas. El detalle está en [doc/negocio/VALIDACION.md](doc/negocio/VALIDACION.md).
 
 ## Modelo de negocio
 
@@ -84,11 +86,11 @@ No vendemos una audioguía: para contar historias con un QR existen plataformas 
 
 ### Quién paga, en orden de importancia
 
-| #     | Fuente                       | Quién paga                                                      | A cambio de qué                                                                        | Estado                                                                                                                                                    |
-| ----- | ---------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1** | **Patrocinio de paradas**    | Empresas locales (bodegas, programas de responsabilidad social) | Su nombre en una parada, o duplicar el aporte de los visitantes, visible en la cadena. | Propuesto. Es la fuente más rápida: no depende de presupuestos públicos.                                                                                  |
+| #     | Fuente                       | Quién paga                                                      | A cambio de qué                                                                                                                                               | Estado                                                                                                                                                    |
+| ----- | ---------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1** | **Patrocinio de paradas**    | Empresas locales (bodegas, programas de responsabilidad social) | Su nombre en una parada, o duplicar el aporte de los visitantes, visible en la cadena.                                                                        | Propuesto. Es la fuente más rápida: no depende de presupuestos públicos.                                                                                  |
 | **2** | **Rutas para instituciones** | Municipios, turismo, escuelas                                   | USD 1.500 por armar la ruta (investigación, testimonios con permiso y carteles con QR), con el primer año incluido; después, USD 500 por año para mantenerla. | Propuesto. Tickets más grandes, pero el sector público compra lento.                                                                                      |
-| **3** | **Comisión por canje**       | El comercio                                                     | 2 % de lo que paga el visitante de la ruta. Paga solo cuando le llevamos un cliente.   | Propuesto, no implementado: hoy el canje incluye solo el aporte a los veteranos. Es simbólica al principio, porque cada canje requiere completar la ruta. |
+| **3** | **Comisión por canje**       | El comercio                                                     | 2 % de lo que paga el visitante de la ruta. Paga solo cuando le llevamos un cliente.                                                                          | Propuesto, no implementado: hoy el canje incluye solo el aporte a los veteranos. Es simbólica al principio, porque cada canje requiere completar la ruta. |
 
 Sobre la venta a un visitante de la ruta, el comercio resigna un 10 % de descuento y, sobre lo que el visitante paga, un 5 % de aporte a los veteranos y un 2 % para Empremta: unos 16 % del ticket, una sola vez por visitante. Lo vamos a validar con comercios reales.
 
@@ -107,7 +109,7 @@ El **5 % de lo que paga cada visitante que canjea**: con un ticket de ARS 8.000 
 
 ### Plan de inversión (resumen)
 
-El dinero se pide **por etapas**, y cada etapa tiene una meta para pasar a la siguiente. El detalle, con los ingresos esperados, los escenarios y los supuestos, está en [PLAN_DE_INVERSION.md](PLAN_DE_INVERSION.md).
+El dinero se pide **por etapas**, y cada etapa tiene una meta para pasar a la siguiente. El detalle, con los ingresos esperados, los escenarios y los supuestos, está en [doc/negocio/PLAN_DE_INVERSION.md](doc/negocio/PLAN_DE_INVERSION.md).
 
 |                                | Plazo         | Mínimo (sin sueldos) | Con estipendio para el equipo | Meta para pasar al siguiente                                                                                                        |
 | ------------------------------ | ------------- | -------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -126,6 +128,24 @@ En el escenario mínimo se recupera hacia el mes 9; con estipendio, en unos 3 a�
 - **Que el comercio considere alto lo que resigna (unos 16 % del ticket):** lo validamos con Einstein Coffee Club. Si es alto, bajamos el descuento.
 - **Que los veteranos no quieran participar:** es lo primero del roadmap. Sin ellos, el proyecto no sigue.
 
+## Estructura del repositorio
+
+```text
+empremta/
+├── server/                 # API Express, SQLite e integración Stellar clásica -> server/README.md
+├── web/                    # Frontend React + Vite + billetera Ed25519 local -> web/README.md
+├── scripts/                # Setup testnet, E2E, revocación HUELLA, SEP-1 y QRs -> scripts/README.md
+├── content/                # Paradas (stops.json) y comercios adheridos (merchants.json)
+└── doc/                    # Documentación ordenada -> doc/README.md
+    ├── stellar/            # Arquitectura técnica y auditoría SDF (Stellar)
+    ├── negocio/            # Plan de inversión y validación en campo
+    ├── producto/           # SPEC, storytelling, demo, decisiones y progreso
+    ├── brand/              # Paleta, tipografía y referencia visual
+    ├── empremta-marca/     # Logos, favicons y carteles A4
+    ├── prompts-archivo/    # Prompts históricos preservados
+    └── API_CONTRACT.md     # Contrato HTTP frontend/backend
+```
+
 ## Correr en local
 
 Requisito: Node.js 22.12 o superior (es un runtime Node 20+; se usa 22 porque la versión vigente del SDK de Stellar y `better-sqlite3` lo exigen).
@@ -143,7 +163,7 @@ npm run e2e          # flujo directo CLI
 npm run e2e -- --http  # mismo flujo completo a través de la API HTTP
 ```
 
-El e2e imprime hashes reales de: onboarding patrocinado, 3 visitas, fondeo demo, pago atómico con fee-bump y revocación/restauración de HUELLA. Mirá `PROGRESS.md` para los links ya ejecutados.
+El e2e imprime hashes reales de: onboarding patrocinado, 3 visitas, fondeo demo, pago atómico con fee-bump y revocación/restauración de HUELLA. Mirá [doc/producto/PROGRESS.md](doc/producto/PROGRESS.md) para los links ya ejecutados.
 
 > **No correr el e2e contra producción:** crea visitantes, hace pagos de prueba y gasta USDC de la tesorería, y todo eso queda en `/transparencia`.
 
@@ -259,7 +279,7 @@ La demo en producción usa `USDC_MODE=circle`, con el emisor oficial de USDC de 
 
 ## Transacciones reales ya verificadas
 
-Las transacciones de testnet más recientes están en `PROGRESS.md`.
+Las transacciones de testnet más recientes están en [doc/producto/PROGRESS.md](doc/producto/PROGRESS.md).
 
 Ejemplo del flujo anterior (`/pagar`: pago dividido entre comercio y centro, quema de Huellas y fee-bump, todo en una sola transacción):
 
@@ -267,13 +287,13 @@ https://stellar.expert/explorer/testnet/tx/d2c5b5f8ab4fff642c707d4f9c1775063b0f2
 
 ## Contenido y límites éticos
 
-- **Reseñas de los monumentos:** basadas en fuentes públicas oficiales y periodísticas documentadas en [STORYTELLING.md](STORYTELLING.md) (Municipalidad de la Ciudad de Mendoza, Gobierno de Mendoza, Fuerza Aérea Argentina, Diario UNO, Los Andes, Sitio Andino, Mendoza Post y Cuyo Noticias).
+- **Reseñas de los monumentos:** basadas en fuentes públicas oficiales y periodísticas documentadas en [doc/producto/STORYTELLING.md](doc/producto/STORYTELLING.md) (Municipalidad de la Ciudad de Mendoza, Gobierno de Mendoza, Fuerza Aérea Argentina, Diario UNO, Los Andes, Sitio Andino, Mendoza Post y Cuyo Noticias).
 - **Extractos de testimonios en `content/stops.json`:** citas textuales atribuidas del libro _Ecos de Malvinas: 41 años, 41 entrevistas_ (coord. Mariana Cóvolo y Jorge C. Dragonetti; Ediciones Universidad de Congreso — EdiUC, Mendoza, 2023, ISBN `978-987-82840-1-9`, [PDF oficial](https://ediuc.ucongreso.edu.ar/wp-content/uploads/sites/6/2024/05/Malvinas_digital.pags_.2024.ok_.pdf)):
   - Parque Central (`pc`): Miguel Rivero (24/5/2022), p. 75.
   - IV Brigada Aérea, El Plumerillo (`plu`): Fernando Klix Berrotaran (6/10/2020), pp. 157–158.
   - Coquimbito, Maipú (`coq`): Ramón Andrés Suárez (31/1/2023), pp. 150–151.
 - Estamos gestionando la autorización de EdiUC; mientras tanto, la app muestra solo fragmentos breves con la cita completa.
-- No se inventaron testimonios, citas, biografías ni anécdotas. La validación con veteranos y comerciantes queda documentada en `VALIDACION.md`.
+- No se inventaron testimonios, citas, biografías ni anécdotas. La validación con veteranos y comerciantes queda documentada en [doc/negocio/VALIDACION.md](doc/negocio/VALIDACION.md).
 
 ## Canje con aporte del comercio
 
