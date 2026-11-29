@@ -81,7 +81,7 @@ const STOPS = [
     fotoFuente: "https://www.sitioandino.com.ar/fotogaleria/fotogaleria-los-espacios-que-conmemoran-nuestros-heroes-malvinas-mendoza-n5696428",
     audio: null,
     historiaCorta:
-      'En la rotonda de Carril Gómez y Urquiza, vecinos de Maipú votaron remodelar este monumento en 2021. Tiene ocho placas de bronce con los nombres de los 649 caídos argentinos y los escudos de Mendoza y de Maipú. Maipú se reúne ahí a recordar a sus veteranos y a sus caídos.',
+      'En la rotonda de Carril Gómez y Urquiza, vecinos de Maipú votaron remodelar este monumento en 2021. Tiene placas de bronce con nombres y los escudos de Mendoza y de Maipú. Maipú se reúne ahí a recordar a sus veteranos y a sus caídos.',
     historiaLarga:
       '### Un monumento en un cruce\n\nEl monumento está en la rotonda de Malvinas, en el Carril Urquiza y Adriano Gómez, en el distrito de Coquimbito, departamento de Maipú.',
     fuentesLugar: [

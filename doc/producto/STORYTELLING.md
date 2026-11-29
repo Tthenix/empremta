@@ -79,7 +79,7 @@ Rotonda de Coquimbito, Maipú
 
 ## Versión corta
 
-> En la rotonda de Carril Gómez y Urquiza, vecinos de Maipú votaron remodelar este monumento en 2021. Tiene ocho placas de bronce con los nombres de los 649 caídos argentinos y los escudos de Mendoza y de Maipú. Maipú se reúne ahí a recordar a sus veteranos y a sus caídos.
+> En la rotonda de Carril Gómez y Urquiza, vecinos de Maipú votaron remodelar este monumento en 2021. Tiene placas de bronce con nombres y los escudos de Mendoza y de Maipú. Maipú se reúne ahí a recordar a sus veteranos y a sus caídos.
 
 **[ Leer la versión completa ]**
 
@@ -91,7 +91,7 @@ El monumento está en la rotonda de Malvinas, en el Carril Urquiza y Adriano Gó
 
 ### La remodelación de 2021
 
-En 2021 el espacio fue remodelado, y lo notable es cómo se decidió. La propuesta la presentaron vecinos y la votó la comunidad a través del programa PAR, Participación Activa y Responsable, en el que los vecinos de Maipú proponen proyectos y, si ganan, se hacen con el presupuesto departamental. Con la remodelación se colocaron los escudos de la provincia de Mendoza y del departamento de Maipú, y ocho placas de bronce con los nombres de los 649 argentinos que murieron en la guerra. Todo se presentó en el acto del 2 de abril de 2021, a 39 años de la guerra, que encabezó el intendente Matías Stevanato. Hubo una ofrenda floral sobre las placas, se descubrió una placa recordatoria y estuvieron presentes funcionarios, veteranos, familiares y vecinos del distrito.
+En 2021 el espacio fue remodelado, y lo notable es cómo se decidió. La propuesta la presentaron vecinos y la votó la comunidad a través del programa PAR, Participación Activa y Responsable, en el que los vecinos de Maipú proponen proyectos y, si ganan, se hacen con el presupuesto departamental. Con la remodelación se colocaron los escudos de la provincia de Mendoza y del departamento de Maipú, y placas de bronce con nombres. Todo se presentó en el acto del 2 de abril de 2021, a 39 años de la guerra, que encabezó el intendente Matías Stevanato. Hubo una ofrenda floral sobre las placas, se descubrió una placa recordatoria y estuvieron presentes funcionarios, veteranos, familiares y vecinos del distrito.
 
 ### Los homenajes
 
@@ -102,6 +102,13 @@ La Municipalidad de Maipú hace allí sus actos de homenaje. En 2024, al cumplir
 Maipú tiene además el Museo Malvinas, fundado en julio de 2021 por la Asociación Veteranos Unidos por Malvinas con el respaldo de la Municipalidad. Está dirigido y administrado por excombatientes, que hacen las visitas guiadas y comparten sus testimonios con escuelas y visitantes. Exhibe objetos originales de 1982 donados por veteranos de la provincia: municiones, cascos, maquetas de buques, fotografías, rosarios y placas.
 
 **Fuentes:** [Cuyo Noticias, 3/4/2021](https://cuyonoticias.com/contenido/1050/maipu-rindio-homenaje-a-39-anos-de-la-guerra-de-malvinas) · [Mendoza Post, 2/4/2021](https://www.mendozapost.com/sociedad/maipu-malvinas-homenaje-veteranos/) · [Sitio Andino, 3/4/2024](https://www.sitioandino.com.ar/departamentales/maipu-rindio-homenajes-los-heroes-malvinas-n5674194) · [Los Andes, aniversario del Museo, 16/7/2026](https://www.losandes.com.ar/maipu-celebro-el-6-aniversario-del-museo-malvinas-n5998725)
+
+---
+
+## Fuentes sobre veteranos en Mendoza
+
+- [Mendoza Post (2/4/2025)](https://www.mendozapost.com/sociedad/malvinas-veteranos-pami-legado/): "En Mendoza el total de veteranos era 456 y hoy son 340".
+- Sitio Andino (agosto de 2025): pensión para "los 339 excombatientes mendocinos".
 
 ---
 

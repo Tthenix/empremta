@@ -122,7 +122,7 @@ export const experiences = {
   },
   coq: {
     theme: { bg: '#43301d', bg2: '#6e5233', accent: '#e3b986' },
-    tagline: '649 nombres en un cruce de caminos',
+    tagline: 'Placas de bronce con nombres en un cruce de caminos',
     specials: [
       {
         after: 'La remodelación de 2021',
@@ -140,7 +140,7 @@ export const experiences = {
           },
           {
             label: 'La obra',
-            text: 'Se colocaron los escudos de Mendoza y de Maipú, y ocho placas de bronce con los nombres de los 649 caídos argentinos.',
+            text: 'Se colocaron los escudos de Mendoza y de Maipú, y placas de bronce con nombres.',
             foto: '/fotos/coq-aerea.jpg',
             fotoAlt: 'La rotonda vista desde arriba: un camino rojo cruza el césped hasta la silueta de las islas.',
             fotoCredito: 'Foto: Cristian Lozano / Sitio Andino',
@@ -161,7 +161,7 @@ export const experiences = {
         kind: 'names',
         title: 'Cada punto, una persona',
         count: 649,
-        intro: 'Ocho placas de bronce guardan los nombres de todos los argentinos que murieron en la guerra.',
+        intro: 'En la rotonda, placas de bronce con nombres recuerdan a los argentinos que murieron en la guerra.',
         outro: 'Maipú se reúne acá a recordar a sus veteranos y a sus caídos.',
       },
       {
