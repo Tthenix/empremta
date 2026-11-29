@@ -87,7 +87,7 @@ No vendemos una audioguía: para contar historias con un QR existen plataformas 
 | #     | Fuente                       | Quién paga                                                      | A cambio de qué                                                                        | Estado                                                                                                                                                    |
 | ----- | ---------------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1** | **Patrocinio de paradas**    | Empresas locales (bodegas, programas de responsabilidad social) | Su nombre en una parada, o duplicar el aporte de los visitantes, visible en la cadena. | Propuesto. Es la fuente más rápida: no depende de presupuestos públicos.                                                                                  |
-| **2** | **Rutas para instituciones** | Municipios, turismo, escuelas                                   | Investigación, testimonios con permiso, carteles con QR y un año de mantenimiento.     | Propuesto. Tickets más grandes, pero el sector público compra lento.                                                                                      |
+| **2** | **Rutas para instituciones** | Municipios, turismo, escuelas                                   | USD 1.500 por armar la ruta (investigación, testimonios con permiso y carteles con QR), con el primer año incluido; después, USD 500 por año para mantenerla. | Propuesto. Tickets más grandes, pero el sector público compra lento.                                                                                      |
 | **3** | **Comisión por canje**       | El comercio                                                     | 2 % de lo que paga el visitante de la ruta. Paga solo cuando le llevamos un cliente.   | Propuesto, no implementado: hoy el canje incluye solo el aporte a los veteranos. Es simbólica al principio, porque cada canje requiere completar la ruta. |
 
 Sobre la venta a un visitante de la ruta, el comercio resigna un 10 % de descuento y, sobre lo que el visitante paga, un 5 % de aporte a los veteranos y un 2 % para Empremta: unos 16 % del ticket, una sola vez por visitante. Lo vamos a validar con comercios reales.
@@ -115,7 +115,9 @@ El dinero se pide **por etapas**, y cada etapa tiene una meta para pasar a la si
 | **Hito 2 · Primeros ingresos** | Meses 4 a 9   | USD 2.460            | USD 7.860                     | 3 paradas patrocinadas · 2 rutas vendidas · 50 rutas completadas por mes                                                            |
 | **Hito 3 · Escala**            | Meses 10 a 18 | USD 3.920            | USD 12.020                    | —                                                                                                                                   |
 
-En el escenario mínimo se recupera hacia el mes 9; con estipendio, en unos 3 años. Por eso buscamos que el piloto se financie con fondos no reembolsables, y que lo siguiente se financie cada vez más con ingresos propios.
+En el escenario mínimo se recupera hacia el mes 9; con estipendio, en unos 3 años. Por eso el piloto (USD 3.680 con estipendio) lo vamos a pedir a un **Instaward de Stellar**, y lo siguiente se va a financiar cada vez más con ingresos propios.
+
+**Nuestro camino en Stellar:** Hackathon (hoy: Empremta funciona de punta a punta en testnet) → Embajadores (mentoría local) → Instaward (Hito 1, piloto real) → SCF (Hitos 2 y 3, escala) → Mainnet (visitantes reales y un aporte real a los veteranos).
 
 ### Riesgos y cómo los vamos a validar
 
