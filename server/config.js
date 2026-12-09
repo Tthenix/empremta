@@ -82,7 +82,13 @@ export function buildConfig(env = {}) {
     publicBaseUrl: env.PUBLIC_BASE_URL || 'http://localhost:3000',
     homeDomain: env.HOME_DOMAIN || '',
     port: Number(env.PORT || 3000),
-    dbPath: env.DB_PATH || './data/app.sqlite'
+    dbPath: env.DB_PATH || './data/app.sqlite',
+    // Indexador de eventos del contrato (PRD §5.4): ~30 s entre lecturas; el
+    // primer barrido arranca en EVENTS_START_LEDGER si está definido.
+    eventsPollMs: Number(env.EVENTS_POLL_MS || 30_000),
+    eventsStartLedger: Number.isFinite(Number(env.EVENTS_START_LEDGER)) && env.EVENTS_START_LEDGER !== ''
+      ? Number(env.EVENTS_START_LEDGER)
+      : null
   };
 }
 
