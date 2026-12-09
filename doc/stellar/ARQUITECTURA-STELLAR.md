@@ -285,14 +285,14 @@ Además, [`scripts/soroban-deploy.js`](../../scripts/soroban-deploy.js) tiene un
 
 ### 7.7 Indexador de eventos y transparencia por contrato
 
-<!-- TODO(T5): verificar contra server/eventIndexer.js -->
-
-Documentado desde el brief de la tarea T5 (en integración por otro agente); el archivo exacto puede diferir hasta que esa rama se integre.
+Implementado en [`server/eventIndexer.js`](../../server/eventIndexer.js) (tests en `server/eventIndexer.test.js`).
 
 - El RPC público retiene eventos por **pocos días**, así que los eventos del contrato se **indexan**: un poller cada ~30 s (`EVENTS_POLL_MS`) llama `getEvents` filtrando por `ROUTES_CONTRACT_ID`, desde el último cursor guardado (primera corrida: `EVENTS_START_LEDGER` o el ledger más antiguo que el RPC retiene). Se desactiva en modo clásico sin `ROUTES_CONTRACT_ID` y nunca corre bajo `node --test`.
-- Persiste en SQLite en una tabla nueva `contract_events (id TEXT PRIMARY KEY, ledger, ledger_closed_at, tx_hash, contract_id, topic, route_id, data JSON, created_at)` más un cursor; inserción idempotente (`INSERT OR IGNORE` por id de evento). Los montos se guardan como strings (i128 → BigInt → string), nunca números JS.
+- Persiste en SQLite en una tabla nueva `contract_events (id TEXT PRIMARY KEY, ledger, ledger_closed_at, tx_hash, contract_id, topic, route_id, data JSON, created_at)` más el cursor en `contract_events_cursor`; inserción idempotente (`INSERT OR IGNORE` por id de evento). Los montos se guardan como strings (i128 → BigInt → string), nunca números JS.
 - Si el cursor quedó más viejo que la retención del RPC, el indexador reinicia desde el ledger más antiguo disponible y loguea que pueden faltar eventos (siguen existiendo on-chain); ante errores de RPC reintenta con backoff.
 - `/api/transparencia` en modo contrato suma un bloque `contract` con: `contractId` + link al explorer, aporte total por ruta y beneficiario, comisión de plataforma total, últimos canjes (desde eventos `redeem`, con link al explorer) e historial de `beneficiary_set` / `successor_activated`. Si el RPC no responde, devuelve lo indexado con `source: 'db-fallback'`, como hace hoy el bloque `onChain` con Horizon.
+- `getEvents` escanea un rango acotado de ledgers por llamada: una página puede volver **vacía con el cursor a mitad de rango**. El indexador sigue paginando hasta que el ledger del cursor alcanza `latestLedger`.
+- El total `onChain` (Horizon) cuenta los pagos clásicos a `CENTRO` **y** las transferencias USDC del contrato, que Horizon reporta como registros `invoke_host_function` con la transferencia dentro de `asset_balance_changes`. El bloque `contract` es el desglose por ruta de esa misma plata: no se suman.
 - Las revocaciones de `HUELLA` se siguen leyendo de Horizon como en §5.6.
 
 ---
