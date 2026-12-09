@@ -23,8 +23,8 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 | ID | S# | Route | Status | Commit |
 |---|---|---|---|---|
 | T1 | S1, S2, S9 (contract README) | Devin CLI (L3) | done — reviewed (cargo test 18/18, clippy clean, re-run by Claude) | 6a6c712 |
-| T2 | S3 | Devin CLI (L3) | in progress — brief `PROMPT-SOROBAN-T2.md`, branch `feat/soroban-scripts` | — |
-| T3 | S4, S5 | Devin CLI (L3) | pending | — |
+| T2 | S3 | Devin CLI (L3) | done — reviewed; testnet contract `CCIRZLM2OXYKFWWBZGQ5IQWJPAEIGOUSVJKO3EWYLGPCFJ5IBBAZ6KQH` verified on-chain by Claude | 787eaca, 906dc7e |
+| T3 | S4, S5 | Devin CLI (L3) | in progress — brief `PROMPT-SOROBAN-T3.md`, branch `feat/soroban-backend` | — |
 | T4 | S6 | Devin CLI (L3) | pending | — |
 | T5 | S7 | Devin CLI (L3) | pending | — |
 | T6 | S8, S9 | Devin CLI (L3) | pending | — |
@@ -36,3 +36,4 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 - L3 (2026-12-09, user): "Para segui despues trabajando, pero usa Devin IA, para programar, no te gastes en programar, solo guialo y evalua que lo que hizo esta bien. Vos por lo demas mandale parejo"
   → Route: every task is written by Devin CLI (`devin -p --prompt-file <brief> --permission-mode dangerous`), brief archived in `doc/prompts-archivo/Devin/`. Claude writes briefs, reviews diffs, re-runs checks, and requests corrections.
 - L4 T1 review: accepted. Deviation: route ids are `String` (Soroban `Symbol` charset `[a-zA-Z0-9_]` rejects `malvinas-mza`); backend must send ScVal string. Error codes fixed 1..10. Wasm build needs `STELLAR_CLI_VERSION` env (SDK v30 build check) unless stellar-cli is on PATH. Tests map to every §3.7 checkbox (names: redeem_zero_contribution_route, redeem_zero_platform_bps, set_admin_transfers_administration, etc.).
+- L5 T2 review: accepted. Testnet deploy evidence: deploy tx a01a598e45ee106debdfbf1b17c5889349a62fd4d877451d7a650162067bc719; HUELLA SAC CBXL6GVCEFXLAEM3US73GDZ3OICBPOFY6K6S6DYNRDOBXTKWCWVGWS2N; USDC mock SAC CD5WWLQW3NFE6SEOJEAXXC2UEWQEKL3ZMLX362BHAPAUWOZB5JXIYD5R. Gotcha: `TransactionBuilder.build()` bumps the in-memory Account sequence, so read-only simulations need a fresh account. Follow-ups pushed to T3: explicit mainnet RPC (no third-party default), extract shared helpers to `server/soroban.js`. better-sqlite3 13 loads from bundled prebuilds even when its install script fails.
