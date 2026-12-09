@@ -4,7 +4,7 @@
 
 App web para recorrer los lugares de memoria de Malvinas en Mendoza: el Memorial del Parque Central, la Plaza Héroes de Malvinas en El Plumerillo y el monumento de Coquimbito. En cada parada, un QR abre la historia del lugar y el testimonio escrito de un veterano (extractos citados de *Ecos de Malvinas*, EdiUC, 2023), y la visita queda registrada en Stellar testnet como `HUELLA`. Al completar las 3 paradas, la persona obtiene un descuento en un comercio adherido: **paga en pesos, como siempre**, y canjea sus Huellas en una sola transacción atómica que las quema y lleva el aporte del comercio al Centro de Veteranos (cuenta de demostración). Todo es públicamente verificable.
 
-> Estado de red: **solo Stellar testnet**. El servidor se niega a arrancar si `HORIZON_URL` no contiene `testnet`.
+> Estado de red: **Stellar testnet por defecto**. Mainnet solo arranca con `STELLAR_NETWORK=mainnet` + `CONFIRM_MAINNET=yes-i-know` y URLs explícitas del operador ([runbook de mainnet](doc/stellar/MAINNET-RUNBOOK.md)).
 
 **Documentos del proyecto:** [Arquitectura Stellar](doc/stellar/ARQUITECTURA-STELLAR.md) · [Auditoría Stellar](doc/stellar/STELLAR-AUDIT.md) · [Modelo de negocio](#modelo-de-negocio) · [Plan de inversión](doc/negocio/PLAN_DE_INVERSION.md) · [Validación](doc/negocio/VALIDACION.md) · [Fuentes del contenido](doc/producto/STORYTELLING.md) · [Índice completo (`doc/`)](doc/README.md)
 
@@ -18,6 +18,8 @@ Las Huellas solas podrían ser una tabla más, pero dos cosas no se reemplazan c
 El visitante no necesita entender nada de cripto: la creación de su cuenta y los trustlines están patrocinados, y las operaciones usan fee-bump. Su clave secreta queda solo en su navegador.
 
 > La explicación técnica completa de cuentas, assets, transacciones, fee-bump, Horizon, SEP-1 y controles de seguridad está en [**doc/stellar/ARQUITECTURA-STELLAR.md**](doc/stellar/ARQUITECTURA-STELLAR.md).
+
+> El canje también puede ejecutarse por un contrato Soroban propio, [`contracts/empremta-routes/`](contracts/empremta-routes/) (`REDEEM_MODE=contract`): quema HUELLA vía su Stellar Asset Contract y reparte el `paid` del comercio entre el beneficiario de la ruta y la plataforma. Tests del contrato (Rust): `npm run contract:test`; tests de Node: `npm test`.
 
 ## Flujo del canje
 
