@@ -23,30 +23,34 @@
 // El contract id sale de ROUTES_CONTRACT_ID o de data/soroban-<network>.json
 // (lo escribe soroban-deploy.js).
 
-import fs from 'node:fs';
-import path from 'node:path';
 import dotenv from 'dotenv';
 import {
-  Address,
   Keypair,
   Operation,
   StrKey,
   TransactionBuilder,
   nativeToScVal,
-  rpc,
-  scValToNative,
-  xdr
+  rpc
 } from '@stellar/stellar-sdk';
 import { resolveNetwork } from '../server/network.js';
 import { describeContractError } from '../server/routesErrors.js';
+import {
+  SOROBAN_TX_FEE,
+  addressScVal,
+  createRpcServer,
+  i128ScVal,
+  noneScVal,
+  routeIdScVal,
+  routesContractId,
+  sendAndPoll,
+  simulateRead,
+  sorobanSourceKeypair,
+  u32ScVal
+} from '../server/soroban.js';
 
 dotenv.config({ quiet: true });
 
-const TX_FEE = '100000';
-const POLL_ATTEMPTS = 30;
-const POLL_MS = 2000;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const TX_FEE = SOROBAN_TX_FEE;
 
 function usage() {
   console.error(`Uso: node scripts/soroban-admin.js <comando> [args] [--xdr-out]
@@ -112,41 +116,7 @@ function toStroops(value, label) {
   return BigInt(whole) * 10_000_000n + BigInt((fraction + '0000000').slice(0, 7));
 }
 
-function sourceKeypair() {
-  const secret = process.env.ISSUER_SECRET;
-  if (!secret) throw new Error('Falta ISSUER_SECRET en .env');
-  const keypair = Keypair.fromSecret(secret);
-  if (process.env.ISSUER_PUB && keypair.publicKey() !== process.env.ISSUER_PUB) {
-    throw new Error('ISSUER_SECRET no corresponde con ISSUER_PUB; revisá .env antes de firmar');
-  }
-  return keypair;
-}
-
-function routesContractId(net) {
-  const fromEnv = process.env.ROUTES_CONTRACT_ID;
-  if (fromEnv) return fromEnv;
-  const file = path.join('data', `soroban-${net.network}.json`);
-  if (fs.existsSync(file)) {
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (saved.routesContractId) return saved.routesContractId;
-  }
-  throw new Error(`Falta ROUTES_CONTRACT_ID: definila en .env o corré primero scripts/soroban-deploy.js (no se encontró ${file}).`);
-}
-
-// Usa una cuenta fresca por llamada: TransactionBuilder.build() incrementa la
-// secuencia del Account en memoria y quemaría una secuencia real.
-async function simulateRead(rpcServer, sourcePub, net, contractId, fn, args) {
-  const account = await rpcServer.getAccount(sourcePub);
-  const tx = new TransactionBuilder(account, { fee: TX_FEE, networkPassphrase: net.passphrase })
-    .addOperation(Operation.invokeContractFunction({ contract: contractId, function: fn, args }))
-    .setTimeout(60)
-    .build();
-  const sim = await rpcServer.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) {
-    throw new Error(`${fn}: la simulación falló — ${describeContractError(sim.error)}`);
-  }
-  return sim.result?.retval ? scValToNative(sim.result.retval) : null;
-}
+const sourceKeypair = sorobanSourceKeypair;
 
 async function runInvocation(rpcServer, account, net, contractId, fn, args, xdrOut) {
   const tx = new TransactionBuilder(account, { fee: TX_FEE, networkPassphrase: net.passphrase })
@@ -168,27 +138,11 @@ async function runInvocation(rpcServer, account, net, contractId, fn, args, xdrO
   }
 
   assembled.sign(sourceKeypair());
-  const send = await rpcServer.sendTransaction(assembled);
-  if (send.status === 'ERROR') {
-    throw new Error(`${fn}: la transacción fue rechazada — ${describeContractError(send.errorResultXdr?.toXDR?.('base64') || send.status)}`);
-  }
-  for (let i = 0; i < POLL_ATTEMPTS; i += 1) {
-    const result = await rpcServer.getTransaction(send.hash);
-    if (result.status === 'SUCCESS') {
-      console.log(`${fn}: ok. tx=${send.hash}`);
-      console.log(`${net.explorerBase}/tx/${send.hash}`);
-      return send.hash;
-    }
-    if (result.status === 'FAILED') {
-      throw new Error(`${fn}: la transacción falló — ${describeContractError(result.resultXdr?.toXDR?.('base64') || result.status)}`);
-    }
-    await sleep(POLL_MS);
-  }
-  throw new Error(`${fn}: timeout esperando la transacción ${send.hash}`);
+  const { hash: txHash } = await sendAndPoll(rpcServer, assembled, fn);
+  console.log(`${fn}: ok. tx=${txHash}`);
+  console.log(`${net.explorerBase}/tx/${txHash}`);
+  return txHash;
 }
-
-const routeIdScVal = (id) => nativeToScVal(id, { type: 'string' });
-const noneScVal = () => xdr.ScVal.scvVoid();
 
 async function main() {
   const { xdrOut, flags, positional } = parseArgs(process.argv.slice(2));
@@ -196,7 +150,7 @@ async function main() {
   if (!command) usage();
 
   const net = resolveNetwork(process.env);
-  const rpcServer = new rpc.Server(net.rpcUrl);
+  const rpcServer = createRpcServer(net);
   const contractId = routesContractId(net);
   const sourcePub = process.env.ISSUER_PUB || (process.env.ISSUER_SECRET ? Keypair.fromSecret(process.env.ISSUER_SECRET).publicKey() : null);
   if (!sourcePub) throw new Error('Falta ISSUER_PUB en .env (cuenta fuente para simular/enviar).');
@@ -236,17 +190,17 @@ async function main() {
       if (flags.successor && flags['no-successor']) throw new Error('Elegí --successor o --no-successor, no ambos.');
       let successor = noneScVal();
       if (flags.successor) {
-        successor = new Address(assertPub(flags.successor, 'El sucesor')).toScVal();
+        successor = addressScVal(assertPub(flags.successor, 'El sucesor'));
       } else if (!flags['no-successor']) {
         // Sin flag explícita se conserva el sucesor actual (decisión registrada
         // en doc/producto/DECISIONES.md).
         const route = await simulateRead(rpcServer, sourcePub, net, contractId, 'get_route', [routeIdScVal(id)]);
         if (!route) throw new Error(`La ruta "${id}" no existe.`);
-        successor = route.successor ? new Address(route.successor).toScVal() : noneScVal();
+        successor = route.successor ? addressScVal(route.successor) : noneScVal();
         console.log(`Sin --successor/--no-successor: se conserva el sucesor actual (${route.successor ?? 'ninguno'}).`);
       }
       await runInvocation(rpcServer, sourceAccount, net, contractId, 'set_beneficiary', [
-        routeIdScVal(id), new Address(assertPub(beneficiary, 'El beneficiario')).toScVal(), successor
+        routeIdScVal(id), addressScVal(assertPub(beneficiary, 'El beneficiario')), successor
       ], xdrOut);
       return;
     }
@@ -261,7 +215,7 @@ async function main() {
       const [id, merchant] = rest;
       if (!id || !merchant) usage();
       await runInvocation(rpcServer, sourceAccount, net, contractId, command.replace('-', '_'), [
-        routeIdScVal(id), new Address(assertPub(merchant, 'El comercio')).toScVal()
+        routeIdScVal(id), addressScVal(assertPub(merchant, 'El comercio'))
       ], xdrOut);
       return;
     }
@@ -271,8 +225,8 @@ async function main() {
       if (!['true', 'false'].includes(flags.active)) throw new Error('--active tiene que ser true o false');
       await runInvocation(rpcServer, sourceAccount, net, contractId, 'update_route', [
         routeIdScVal(id),
-        nativeToScVal(assertBps(flags.bps, '--bps'), { type: 'u32' }),
-        nativeToScVal(toStroops(flags.cost, '--cost'), { type: 'i128' }),
+        u32ScVal(assertBps(flags.bps, '--bps')),
+        i128ScVal(toStroops(flags.cost, '--cost')),
         nativeToScVal(flags.active === 'true', { type: 'bool' })
       ], xdrOut);
       return;
@@ -281,8 +235,8 @@ async function main() {
       const [platform, bps] = rest;
       if (!platform || bps === undefined) usage();
       await runInvocation(rpcServer, sourceAccount, net, contractId, 'set_platform', [
-        new Address(assertPub(platform, 'La cuenta plataforma')).toScVal(),
-        nativeToScVal(assertBps(bps, 'Los bps', 500), { type: 'u32' })
+        addressScVal(assertPub(platform, 'La cuenta plataforma')),
+        u32ScVal(assertBps(bps, 'Los bps', 500))
       ], xdrOut);
       return;
     }
@@ -290,7 +244,7 @@ async function main() {
       const [amount] = rest;
       if (!amount) usage();
       await runInvocation(rpcServer, sourceAccount, net, contractId, 'set_max_paid', [
-        nativeToScVal(toStroops(amount, 'El tope'), { type: 'i128' })
+        i128ScVal(toStroops(amount, 'El tope'))
       ], xdrOut);
       return;
     }
@@ -298,7 +252,7 @@ async function main() {
       const [newAdmin] = rest;
       if (!newAdmin) usage();
       await runInvocation(rpcServer, sourceAccount, net, contractId, 'set_admin', [
-        new Address(assertPub(newAdmin, 'El nuevo admin')).toScVal()
+        addressScVal(assertPub(newAdmin, 'El nuevo admin'))
       ], xdrOut);
       return;
     }

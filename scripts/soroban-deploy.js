@@ -22,27 +22,32 @@ import dotenv from 'dotenv';
 import {
   Address,
   Asset,
-  Keypair,
   Operation,
   StrKey,
   TransactionBuilder,
   hash,
-  nativeToScVal,
   rpc,
-  scValToNative,
   xdr
 } from '@stellar/stellar-sdk';
 import { resolveNetwork } from '../server/network.js';
 import { describeContractError } from '../server/routesErrors.js';
+import {
+  SOROBAN_TX_FEE,
+  addressScVal,
+  createRpcServer,
+  i128ScVal,
+  noneScVal,
+  routeIdScVal,
+  sendAndPoll,
+  simulateRead,
+  sorobanSourceKeypair,
+  u32ScVal
+} from '../server/soroban.js';
 
 dotenv.config({ quiet: true });
 
 const WASM_PATH = path.join('contracts', 'empremta-routes', 'target', 'wasm32v1-none', 'release', 'empremta_routes.wasm');
-const TX_FEE = '100000';
-const POLL_ATTEMPTS = 30;
-const POLL_MS = 2000;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const TX_FEE = SOROBAN_TX_FEE;
 
 function requiredEnv(name) {
   const value = process.env[name];
@@ -50,14 +55,7 @@ function requiredEnv(name) {
   return value;
 }
 
-function sourceKeypair() {
-  const keypair = Keypair.fromSecret(requiredEnv('ISSUER_SECRET'));
-  const pub = process.env.ISSUER_PUB;
-  if (pub && keypair.publicKey() !== pub) {
-    throw new Error('ISSUER_SECRET no corresponde con ISSUER_PUB; revisá .env antes de firmar');
-  }
-  return keypair;
-}
+const sourceKeypair = sorobanSourceKeypair;
 
 // Contract id determinístico a partir de (cuenta desplegadora, salt, red).
 function contractIdFor(deployerPub, salt, passphrase) {
@@ -93,40 +91,10 @@ async function submitAndWait(rpcServer, tx, label, explorerBase) {
     throw new Error(`${label}: la simulación falló — ${describeContractError(err)}`);
   }
   prepared.sign(sourceKeypair());
-  const send = await rpcServer.sendTransaction(prepared);
-  if (send.status === 'ERROR') {
-    throw new Error(`${label}: la transacción fue rechazada — ${describeContractError(send.errorResultXdr?.toXDR?.('base64') || send.status)}`);
-  }
-  for (let i = 0; i < POLL_ATTEMPTS; i += 1) {
-    const result = await rpcServer.getTransaction(send.hash);
-    if (result.status === 'SUCCESS') {
-      console.log(`${label}: ok. tx=${send.hash}`);
-      console.log(`  ${explorerBase}/tx/${send.hash}`);
-      return { hash: send.hash, response: result };
-    }
-    if (result.status === 'FAILED') {
-      const detail = describeContractError(result.resultXdr?.toXDR?.('base64') || result.status);
-      throw new Error(`${label}: la transacción falló — ${detail}`);
-    }
-    await sleep(POLL_MS);
-  }
-  throw new Error(`${label}: timeout esperando la transacción ${send.hash}`);
-}
-
-// Lectura por simulación (sin enviar transacción): devuelve el retval nativo.
-// Usa una cuenta fresca por llamada: TransactionBuilder.build() incrementa la
-// secuencia del Account en memoria y quemaría una secuencia real.
-async function simulateRead(rpcServer, sourcePub, net, contractId, fn, args) {
-  const account = await rpcServer.getAccount(sourcePub);
-  const tx = new TransactionBuilder(account, { fee: TX_FEE, networkPassphrase: net.passphrase })
-    .addOperation(Operation.invokeContractFunction({ contract: contractId, function: fn, args }))
-    .setTimeout(60)
-    .build();
-  const sim = await rpcServer.simulateTransaction(tx);
-  if (rpc.Api.isSimulationError(sim)) {
-    throw new Error(`${fn}: la simulación falló — ${describeContractError(sim.error)}`);
-  }
-  return sim.result?.retval ? scValToNative(sim.result.retval) : null;
+  const { hash: txHash, response } = await sendAndPoll(rpcServer, prepared, label);
+  console.log(`${label}: ok. tx=${txHash}`);
+  console.log(`  ${explorerBase}/tx/${txHash}`);
+  return { hash: txHash, response };
 }
 
 async function invoke(rpcServer, account, net, contractId, fn, args, label) {
@@ -154,7 +122,7 @@ async function ensureSac(rpcServer, account, net, asset, label) {
 async function main() {
   const net = resolveNetwork(process.env);
   const keypair = sourceKeypair();
-  const rpcServer = new rpc.Server(net.rpcUrl);
+  const rpcServer = createRpcServer(net);
   const issuerAccount = await rpcServer.getAccount(keypair.publicKey());
   console.log(`Red: ${net.network} · RPC ${net.rpcUrl}`);
   console.log(`Cuenta fuente (fees y firma): ${keypair.publicKey()}`);
@@ -203,12 +171,12 @@ async function main() {
         wasmHash,
         salt,
         constructorArgs: [
-          new Address(process.env.ROUTES_ADMIN_PUB || keypair.publicKey()).toScVal(),
-          new Address(usdcSac.contractId).toScVal(),
-          new Address(huellaSac.contractId).toScVal(),
-          new Address(process.env.ROUTES_PLATFORM_PUB || requiredEnv('TREASURY_PUB')).toScVal(),
-          nativeToScVal(200, { type: 'u32' }),
-          nativeToScVal(400_000_000n, { type: 'i128' })
+          addressScVal(process.env.ROUTES_ADMIN_PUB || keypair.publicKey()),
+          addressScVal(usdcSac.contractId),
+          addressScVal(huellaSac.contractId),
+          addressScVal(process.env.ROUTES_PLATFORM_PUB || requiredEnv('TREASURY_PUB')),
+          u32ScVal(200),
+          i128ScVal(400_000_000n)
         ]
       }))
       .setTimeout(120)
@@ -235,18 +203,18 @@ async function main() {
   ];
   for (const route of routes) {
     const existing = await simulateRead(rpcServer, keypair.publicKey(), net, routesContractId, 'get_route', [
-      nativeToScVal(route.id, { type: 'string' })
+      routeIdScVal(route.id)
     ]);
     if (existing) {
       console.log(`Ruta "${route.id}": ya existe, se omite.`);
       continue;
     }
     const result = await invoke(rpcServer, issuerAccount, net, routesContractId, 'create_route', [
-      nativeToScVal(route.id, { type: 'string' }),
-      new Address(route.beneficiary).toScVal(),
-      route.successor ? new Address(route.successor).toScVal() : xdr.ScVal.scvVoid(),
-      nativeToScVal(route.bps, { type: 'u32' }),
-      nativeToScVal(route.cost, { type: 'i128' })
+      routeIdScVal(route.id),
+      addressScVal(route.beneficiary),
+      route.successor ? addressScVal(route.successor) : noneScVal(),
+      u32ScVal(route.bps),
+      i128ScVal(route.cost)
     ], `create_route ${route.id}`);
     routeTxs[route.id] = result.hash;
   }
@@ -254,16 +222,16 @@ async function main() {
   const merchants = [process.env.MERCHANT_1_PUB, process.env.MERCHANT_2_PUB].filter(Boolean);
   for (const merchant of merchants) {
     const already = await simulateRead(rpcServer, keypair.publicKey(), net, routesContractId, 'is_merchant', [
-      nativeToScVal('malvinas-mza', { type: 'string' }),
-      new Address(merchant).toScVal()
+      routeIdScVal('malvinas-mza'),
+      addressScVal(merchant)
     ]);
     if (already === true) {
       console.log(`Comercio ${merchant} ya habilitado en malvinas-mza.`);
       continue;
     }
     const result = await invoke(rpcServer, issuerAccount, net, routesContractId, 'add_merchant', [
-      nativeToScVal('malvinas-mza', { type: 'string' }),
-      new Address(merchant).toScVal()
+      routeIdScVal('malvinas-mza'),
+      addressScVal(merchant)
     ], `add_merchant ${merchant}`);
     routeTxs[`merchant:${merchant}`] = result.hash;
   }

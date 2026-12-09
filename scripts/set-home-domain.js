@@ -1,4 +1,4 @@
-import { Horizon, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Horizon, Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import { config } from '../server/config.js';
 import { horizonToAppError } from '../server/errors.js';
 import { configureHorizonTimeouts, horizonReadWithRetry } from '../server/horizon-utils.js';
@@ -84,7 +84,7 @@ async function main() {
 
   const tx = new TransactionBuilder(issuerAccount, {
     fee: '1000',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.setOptions({ homeDomain: domain }))
     .setTimeout(300)

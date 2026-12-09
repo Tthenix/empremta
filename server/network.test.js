@@ -59,7 +59,8 @@ test('mainnet confirmado pero HORIZON_URL de testnet es rechazado', () => {
     () => resolveNetwork({
       STELLAR_NETWORK: 'mainnet',
       CONFIRM_MAINNET: 'yes-i-know',
-      HORIZON_URL: 'https://horizon-testnet.stellar.org'
+      HORIZON_URL: 'https://horizon-testnet.stellar.org',
+      SOROBAN_RPC_URL: 'https://soroban-rpc.example.com'
     }),
     /HORIZON_URL apunta a una red incorrecta/
   );
@@ -70,6 +71,7 @@ test('mainnet confirmado pero SOROBAN_RPC_URL de futurenet es rechazado', () => 
     () => resolveNetwork({
       STELLAR_NETWORK: 'mainnet',
       CONFIRM_MAINNET: 'yes-i-know',
+      HORIZON_URL: 'https://horizon.example.com',
       SOROBAN_RPC_URL: 'https://rpc-futurenet.stellar.org'
     }),
     /SOROBAN_RPC_URL apunta a una red incorrecta/
@@ -88,8 +90,24 @@ test('mainnet confirmado con URLs válidas resuelve passphrase pública', () => 
   assert.equal(net.explorerBase, 'https://stellar.expert/explorer/public');
 });
 
-test('mainnet confirmado usa los defaults de mainnet si no hay overrides', () => {
-  const net = resolveNetwork({ STELLAR_NETWORK: 'mainnet', CONFIRM_MAINNET: 'yes-i-know' });
-  assert.equal(net.horizonUrl, 'https://horizon.stellar.org');
-  assert.ok(!net.rpcUrl.includes('testnet'));
+test('mainnet confirmado sin HORIZON_URL explícita es rechazado', () => {
+  assert.throws(
+    () => resolveNetwork({
+      STELLAR_NETWORK: 'mainnet',
+      CONFIRM_MAINNET: 'yes-i-know',
+      SOROBAN_RPC_URL: 'https://soroban-rpc.example.com'
+    }),
+    /HORIZON_URL es obligatorio/
+  );
+});
+
+test('mainnet confirmado sin SOROBAN_RPC_URL explícita es rechazado', () => {
+  assert.throws(
+    () => resolveNetwork({
+      STELLAR_NETWORK: 'mainnet',
+      CONFIRM_MAINNET: 'yes-i-know',
+      HORIZON_URL: 'https://horizon.example.com'
+    }),
+    /SOROBAN_RPC_URL es obligatorio/
+  );
 });

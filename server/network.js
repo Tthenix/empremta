@@ -19,9 +19,10 @@ const DEFAULTS = {
   mainnet: {
     network: 'mainnet',
     passphrase: MAINNET_PASSPHRASE,
-    horizonUrl: 'https://horizon.stellar.org',
-    // RPC Soroban pública de mainnet (Gateway.fm); se puede cambiar con SOROBAN_RPC_URL.
-    rpcUrl: 'https://soroban-rpc.mainnet.stellar.gateway.fm',
+    // En mainnet no hay URLs por defecto: el operador elige el proveedor con
+    // HORIZON_URL y SOROBAN_RPC_URL explícitos (decisión del review del PR 2).
+    horizonUrl: null,
+    rpcUrl: null,
     explorerBase: 'https://stellar.expert/explorer/public'
   }
 };
@@ -49,6 +50,12 @@ export function resolveNetwork(env = {}) {
   if (name === 'mainnet') {
     if (env.CONFIRM_MAINNET !== CONFIRM_MAINNET_VALUE) {
       throw new Error(`Se pidió STELLAR_NETWORK=mainnet pero falta CONFIRM_MAINNET=${CONFIRM_MAINNET_VALUE}. Este guard existe para que ningún script toque la red real por accidente.`);
+    }
+    if (!resolved.horizonUrl) {
+      throw new Error('En mainnet HORIZON_URL es obligatorio: el operador elige el proveedor, no se usa ningún default.');
+    }
+    if (!resolved.rpcUrl) {
+      throw new Error('En mainnet SOROBAN_RPC_URL es obligatorio: el operador elige el proveedor, no se usa ningún default.');
     }
     assertUrl('HORIZON_URL', resolved.horizonUrl, ['testnet', 'futurenet']);
     assertUrl('SOROBAN_RPC_URL', resolved.rpcUrl, ['testnet', 'futurenet']);

@@ -1,4 +1,4 @@
-import { Keypair, Networks, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Keypair, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import { config } from '../server/config.js';
 import { horizonToAppError } from '../server/errors.js';
 import { horizonReadWithRetry } from '../server/horizon-utils.js';
@@ -55,7 +55,7 @@ async function main() {
   const issuerAccount = await horizonReadWithRetry(() => server.loadAccount(config.issuerPub));
   const tx = new TransactionBuilder(issuerAccount, {
     fee: '1000',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.setTrustLineFlags({
       trustor: pubkey,
