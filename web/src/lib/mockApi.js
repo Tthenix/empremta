@@ -129,6 +129,11 @@ const DESCUENTO_MAX = 1
 const DESCUENTO_MAX_ARS = 2000
 const ARS_PER_USDC = 1400
 const APORTE_PCT = 5
+const PLATFORM_BPS = 200
+// VITE_MOCK_REDEEM_MODE=contract devuelve la forma del build por contrato
+// (PRD §6); el default sigue siendo 'classic' y la UX mock no cambia.
+const REDEEM_MODE = import.meta.env.VITE_MOCK_REDEEM_MODE === 'contract' ? 'contract' : 'classic'
+const MOCK_CONTRACT_ID = 'CMOCKROUTESCONTRACTXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXZ'
 
 /** @type {Map<string, { onboarded: boolean, huella: number, usdc: number, visits: Array, demoFunded: boolean }>} */
 const accounts = new Map()
@@ -201,10 +206,10 @@ export async function getConfig() {
     descuentoMaxArs: String(DESCUENTO_MAX_ARS),
     explorerTxUrl: 'https://stellar.expert/explorer/testnet/tx/',
     explorerAccountUrl: 'https://stellar.expert/explorer/testnet/account/',
-    redeemMode: 'classic',
-    routesContractId: null,
+    redeemMode: REDEEM_MODE,
+    routesContractId: REDEEM_MODE === 'contract' ? MOCK_CONTRACT_ID : null,
     routeId: 'malvinas-mza',
-    platformBps: null,
+    platformBps: REDEEM_MODE === 'contract' ? PLATFORM_BPS : null,
     centroLabel: 'Centro de Veteranos (cuenta de demostración)',
     centroPub: CENTRO,
   }
@@ -438,15 +443,26 @@ export async function redeemBuild({ publicKey, merchantId, amountArs, ref }) {
   }
   const id = `redeem:${publicKey}:${ref}:${Date.now()}`
   pendingRedemptions.set(id, { publicKey, merchantId, amountArs, ref, desglose })
+  if (REDEEM_MODE === 'contract') {
+    // Misma forma que /api/redeem/build en modo contrato: paid (lo que paga
+    // el visitante, en USDC) y la comisión de plataforma del desglose real.
+    const paid = Math.floor((total / ARS_PER_USDC) * 1e7) / 1e7
+    const fee = Math.floor(((paid * PLATFORM_BPS) / 10000) * 1e7) / 1e7
+    desglose.paidUsdc = paid.toFixed(7)
+    desglose.feeUsdc = fee.toFixed(7)
+    desglose.routeId = 'malvinas-mza'
+    return { mode: 'contract', authEntry: `MOCKAUTH:${id}`, validUntilLedger: 999_999_999, desglose }
+  }
   return { xdr: fakeXdr(id), desglose }
 }
 
-export async function redeemSubmit({ signedXdr }) {
+export async function redeemSubmit({ signedXdr, signedAuthEntry }) {
   await delay()
+  const signed = signedAuthEntry || signedXdr
   let entry = null
   let key = null
   for (const [k, v] of pendingRedemptions) {
-    if (String(signedXdr).includes(k) || String(signedXdr).includes(v.ref)) {
+    if (String(signed).includes(k) || String(signed).includes(v.ref)) {
       entry = v
       key = k
       break
@@ -471,6 +487,10 @@ export async function redeemSubmit({ signedXdr }) {
     discountArs: entry.desglose.discountArs,
     aporteUsdc: entry.desglose.aporteUsdc,
     huellasBurned: COSTO_CANJE,
+    // Campos aditivos del modo contrato (null en clásico, como la API real).
+    contributionUsdc: REDEEM_MODE === 'contract' ? entry.desglose.aporteUsdc : null,
+    feeUsdc: REDEEM_MODE === 'contract' ? entry.desglose.feeUsdc : null,
+    routeId: REDEEM_MODE === 'contract' ? entry.desglose.routeId : null,
     createdAt: Date.now(),
   })
   pendingRedemptions.delete(key)

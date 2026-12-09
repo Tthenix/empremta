@@ -6,7 +6,10 @@
 // Uso: node scripts/redeem-contract-smoke.js
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { Keypair, TransactionBuilder, authorizeEntry, xdr } from '@stellar/stellar-sdk';
+import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk';
+// El canje lo firma exactamente el mismo código que corre en el navegador
+// (PRD §6): inspección contra el desglose + authorizeEntry del SDK.
+import { decimalToStroops, inspectRedeemAuthEntry, signRedeemAuthEntry } from '../web/src/lib/authEntry.js';
 import { config } from '../server/config.js';
 import { stops } from '../server/content.js';
 import { assetBalance, getAccountBalances, HUELLA, USDC } from '../server/stellar.js';
@@ -110,10 +113,18 @@ async function main() {
     assert(built.mode === 'contract' && typeof built.authEntry === 'string', 'build no devolvió authEntry');
     console.log(`Desglose: ${JSON.stringify(built.desglose)}`);
 
-    // Lo que hará el navegador: parsear la entrada y firmarla con su clave.
-    const entry = xdr.SorobanAuthorizationEntry.fromXDR(built.authEntry, 'base64');
-    const signed = await authorizeEntry(entry, visitor, built.validUntilLedger, config.networkPassphrase);
-    const submitted = await postJson('/api/redeem/submit', { signedAuthEntry: signed.toXDR('base64') });
+    // Lo que hace el navegador: inspeccionar la entrada contra lo que ve en
+    // pantalla (ruta, comercio, paid) y firmarla con su clave local.
+    const summary = inspectRedeemAuthEntry(built.authEntry, {
+      publicKey: visitor.publicKey(),
+      contractId,
+      routeId: built.desglose.routeId,
+      merchantPub: merchant.pub,
+      paidStroops: decimalToStroops(built.desglose.paidUsdc)
+    });
+    console.log(`Entrada OK: ruta ${summary.routeId}, comercio ${summary.merchant}, paid ${summary.paidStroops} stroops`);
+    const signedAuthEntry = await signRedeemAuthEntry(built.authEntry, visitor, built.validUntilLedger, cfg.networkPassphrase);
+    const submitted = await postJson('/api/redeem/submit', { signedAuthEntry });
     console.log(`Canje contrato tx: ${submitted.txHash}`);
     console.log(`  ${EXPLORER_TX}${submitted.txHash}`);
 
@@ -143,7 +154,7 @@ async function main() {
     // Re-submit de la misma entrada → rechazado (el pendiente ya se consumió).
     let resubError = null;
     try {
-      await postJson('/api/redeem/submit', { signedAuthEntry: signed.toXDR('base64') });
+      await postJson('/api/redeem/submit', { signedAuthEntry });
     } catch (err) { resubError = err; }
     assert(resubError, 're-submit de la misma entrada debería fallar');
     console.log(`Re-submit rechazado: ${resubError.code} (${resubError.message})`);
