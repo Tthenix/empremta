@@ -25,8 +25,8 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 | T1 | S1, S2, S9 (contract README) | Devin CLI (L3) | done — reviewed (cargo test 18/18, clippy clean, re-run by Claude) | 6a6c712 |
 | T2 | S3 | Devin CLI (L3) | done — reviewed; testnet contract `CCIRZLM2OXYKFWWBZGQ5IQWJPAEIGOUSVJKO3EWYLGPCFJ5IBBAZ6KQH` verified on-chain by Claude | 787eaca, 906dc7e |
 | T3 | S4, S5 | Devin CLI (L3) | done — reviewed (Risk items 2,3: Claude read routesContract.js fully; npm test 41/41 re-run) | 6917b66, bfbaea8 |
-| T4 | S6 | Devin CLI (L3) | review: 1 correction requested (PROMPT-SOROBAN-T4-FIX.md) | f9f8656, 8302bac, 45de6c0, 509ccb9, 4c3026a |
-| T5 | S7 | Devin CLI (L3) | pending | — |
+| T4 | S6 | Devin CLI (L3) | done — reviewed after 1 correction (full auth-tree check); npm test 69/69 re-run | f9f8656, 8302bac, 45de6c0, 509ccb9, 4c3026a, cc15677 |
+| T5 | S7 | Devin CLI (L3) | in progress — brief `PROMPT-SOROBAN-T5.md`, branch `feat/soroban-transparency` | — |
 | T6 | S8, S9 | Devin CLI (L3) | pending | — |
 
 ## Log
@@ -41,3 +41,4 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 - L7 T4: contract smoke passes signing through `web/src/lib/authEntry.js` (testnet tx 98317bd10d07f6d8ac503f92c378dad34ea61ba0505e1cc23443596eab3b5223; visitor -30 HUELLA, CENTRO +0.3214285, TREASURY +0.1285714, merchant -0.45); headless-Chrome click-through OK (screenshot data/redeem-browser-smoke.png); classic e2e OK; PR-3 review fixes shipped (HASH_MISMATCH on consumed entry, /api/config RPC timeout 3 s).
 
 - L8 T4 review: UX unchanged (screenshot checked), passphrase from /api/config, SDK still lazy. Blocker: authEntry.js validated only the root invocation; visitor signature also covers subInvocations and the contract is upgradeable → require exactly one HUELLA SAC burn(visitor, cost) sub-invocation; also fail closed when merchant pub cannot be resolved. Correction sent to Devin.
+- L9 T4 correction accepted: visitor entry must be exactly redeem + one HUELLA SAC burn(visitor, huellaCost); huella SAC id derived in browser from /api/config huellaAsset; merchant unresolved → refuse. Testnet tx d1387d6db1db37c8b13a7e51f87514db1a006ba2e4d4bd4bd13b935bb5279257.
