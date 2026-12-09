@@ -51,7 +51,12 @@ export async function submitMerchantRedemption(input) {
     : peekRedemptionMeta(signedXdr);
   const merchant = meta ? getMerchant(meta.merchantId) : null;
   const lockKey = meta ? `${meta.merchantId}:${meta.ref}` : null;
-  if (!merchant) throw invalidInput('El comercio no existe');
+  if (!merchant) {
+    // Pendiente no encontrado (consumido, vencido o entrada/XDR alterado):
+    // HASH_MISMATCH, no "el comercio no existe" (review PR 3). La UI muestra
+    // este mensaje tal cual.
+    throw new AppError('HASH_MISMATCH', 'Este canje venció o ya se usó. Pedile al comercio un canje nuevo.', 400);
+  }
   if (lockKey) {
     if (hasRedemptionRef(meta.merchantId, meta.ref) || redemptionRefLocks.has(lockKey)) throw alreadyPaid();
     redemptionRefLocks.add(lockKey);

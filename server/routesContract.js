@@ -87,12 +87,29 @@ async function getRouteAndContractConfig(force = false) {
   return { route, contractConfig };
 }
 
+// Timeout acotado para la lectura RPC: /api/config no puede quedar colgado
+// si el RPC responde lento (review PR 3).
+export const CONFIG_READ_TIMEOUT_MS = 3000;
+
+export function withTimeout(promise, ms) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('La lectura del contrato tardó demasiado')), ms);
+  });
+  return Promise.race([Promise.resolve(promise), timeout]).finally(() => clearTimeout(timer));
+}
+
 // Solo para /api/config: platform_bps leído del contrato (cache); null si no
-// se puede leer para no romper el endpoint de configuración.
-export async function getContractPlatformBps() {
-  if (config.redeemMode !== 'contract' || !config.routesContractId) return null;
+// se puede leer o si el RPC supera timeoutMs, para no colgar el endpoint de
+// configuración. `enabled`/`read`/`timeoutMs` se inyectan en tests.
+export async function getContractPlatformBps({
+  read = getRouteAndContractConfig,
+  timeoutMs = CONFIG_READ_TIMEOUT_MS,
+  enabled = config.redeemMode === 'contract' && Boolean(config.routesContractId)
+} = {}) {
+  if (!enabled) return null;
   try {
-    const { contractConfig } = await getRouteAndContractConfig();
+    const { contractConfig } = await withTimeout(read(), timeoutMs);
     return contractConfig?.platform_bps ?? null;
   } catch {
     return null;

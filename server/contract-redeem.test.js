@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { Address, Keypair, StrKey, authorizeInvocation, xdr } from '@stellar/stellar-sdk';
-import { contractSplit, simulationErrorToAppError, verifySignedAuthEntry } from './routesContract.js';
+import { contractSplit, getContractPlatformBps, simulationErrorToAppError, verifySignedAuthEntry, withTimeout } from './routesContract.js';
 import { splitRedemption } from './stellar.js';
 
 const PASSPHRASE = 'Test SDF Network ; September 2015';
@@ -176,4 +176,56 @@ test('pendiente vencido: HASH_MISMATCH', async () => {
     () => verifySignedAuthEntry(entry, pending),
     (err) => err.code === 'HASH_MISMATCH'
   );
+});
+
+// --- Timeout de la lectura RPC en /api/config (fix del review PR 3) ---
+
+test('withTimeout: la promesa lenta corta en el plazo', async () => {
+  const started = Date.now();
+  await assert.rejects(
+    () => withTimeout(new Promise((resolve) => setTimeout(resolve, 10_000)), 30),
+    /tardó demasiado/
+  );
+  assert.ok(Date.now() - started < 2000, 'no debería esperar la lectura completa');
+});
+
+test('withTimeout: la promesa rápida devuelve su valor', async () => {
+  assert.equal(await withTimeout(Promise.resolve(42), 1000), 42);
+});
+
+test('getContractPlatformBps: RPC lento devuelve null sin colgar /api/config', async () => {
+  const started = Date.now();
+  const bps = await getContractPlatformBps({
+    enabled: true,
+    read: () => new Promise((resolve) => setTimeout(() => resolve({ contractConfig: { platform_bps: 200 } }), 10_000)),
+    timeoutMs: 30
+  });
+  assert.equal(bps, null);
+  assert.ok(Date.now() - started < 2000, 'la lectura lenta no debería bloquear');
+});
+
+test('getContractPlatformBps: lectura válida devuelve platform_bps', async () => {
+  const bps = await getContractPlatformBps({
+    enabled: true,
+    read: async () => ({ contractConfig: { platform_bps: 200 } })
+  });
+  assert.equal(bps, 200);
+});
+
+test('getContractPlatformBps: lectura que falla devuelve null', async () => {
+  const bps = await getContractPlatformBps({
+    enabled: true,
+    read: async () => { throw new Error('rpc caído'); }
+  });
+  assert.equal(bps, null);
+});
+
+test('getContractPlatformBps: sin contrato configurado devuelve null sin leer', async () => {
+  let called = false;
+  const bps = await getContractPlatformBps({
+    enabled: false,
+    read: async () => { called = true; return { contractConfig: { platform_bps: 200 } }; }
+  });
+  assert.equal(bps, null);
+  assert.equal(called, false);
 });
