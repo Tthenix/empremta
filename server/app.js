@@ -6,7 +6,8 @@ import rateLimit from 'express-rate-limit';
 import { StrKey } from '@stellar/stellar-sdk';
 import { config } from './config.js';
 import { getMerchant, getStop, merchantListItem, merchants, stopDetail, stopListItem, stops } from './content.js';
-import { getDemoFund, getVisitor, listMerchantPayments, listMerchantRedemptions, listPayments, listRedemptions, recordVisitor } from './db.js';
+import { db, getDemoFund, getVisitor, listMerchantPayments, listMerchantRedemptions, listPayments, listRedemptions, recordVisitor } from './db.js';
+import { buildContractTransparency } from './eventIndexer.js';
 import { AppError, invalidInput } from './errors.js';
 import { decimalToStroopsUnchecked, fmtStroops } from './money.js';
 import { buildMerchantPayment, fundDemoOnce, submitMerchantPayment } from './payments.js';
@@ -275,7 +276,13 @@ app.get('/api/transparencia', asyncRoute(async (req, res) => {
     group.pagos += 1;
     if (row.tipo === 'canje') group.canjes += 1;
   }
+  // Bloque aditivo en modo contrato (PRD §5.4): agregados de los eventos
+  // indexados en contract_events. En modo clásico la clave no existe.
+  const contract = config.redeemMode === 'contract' && config.routesContractId
+    ? buildContractTransparency(db, { merchants })
+    : null;
   res.json({
+    ...(contract ? { contract } : {}),
     totalCentro: fmtStroops(total),
     pagos: rows.length,
     porComercio: [...byMerchant.values()].map((group) => ({

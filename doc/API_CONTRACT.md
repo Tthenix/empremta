@@ -144,6 +144,34 @@ The existing top-level fields always come from the application database and now 
 
 `revocaciones` is optional and additive. It contains currently suspended HUELLA trustlines whose latest issuer flag operation on Horizon clears `authorized`; restored accounts disappear after their restore operation becomes the latest one.
 
+When `redeemMode` is `"contract"` (and `routesContractId` is set) the response has an additive `contract` block built from the indexed `contract_events` table (the event indexer polls `getEvents` every `EVENTS_POLL_MS`, default ~30 s; the public RPC only retains a few days of events, so `lastIndexedLedger` may lag behind):
+
+```json
+{ "contract": {
+    "contractId": "C...", "contractUrl": "https://stellar.expert/explorer/testnet/contract/C...",
+    "routes": [ { "routeId": "malvinas-mza", "beneficiary": "G...",
+                  "totalContributionUsdc": "0.6428570", "redemptions": 2 } ],
+    "platformFeeUsdc": "0.2571428",
+    "redemptions": [ { "txHash": "...", "ledger": 1234567, "createdAt": 1764200000000,
+                       "routeId": "malvinas-mza", "visitor": "GABCDEFGHI…VWXYZAB",
+                       "merchant": "G...", "merchantName": "Einstein Coffee Club",
+                       "paidUsdc": "6.4285714", "contributionUsdc": "0.3214285",
+                       "feeUsdc": "0.1285714", "beneficiary": "G..." } ],
+    "beneficiaryChanges": [ { "type": "beneficiary_set", "routeId": "malvinas-mza",
+                              "beneficiary": "G...", "successor": "G...",
+                              "txHash": "...", "ledger": 1234000, "createdAt": 1764100000000 } ],
+    "source": "contract-events",
+    "lastIndexedLedger": 1234567 } }
+```
+
+- `routes` aggregates the contribution **per route** (sum of `contribution` over `redeem` events, BigInt → string). `beneficiary` is the current beneficiary from the latest `beneficiary_set`/`successor_activated` event (falling back to the last `redeem` seen).
+- `redemptions` lists the last ~25 `redeem` events newest-first; `visitor` is shortened server-side and `merchantName` resolves from `content/merchants.json` when the pubkey matches (`null` otherwise).
+- `beneficiaryChanges` is the history of `beneficiary_set` and `successor_activated` events newest-first (`type` is the event name).
+- `source` is `"contract-events"` while the indexer is polling the RPC fine, or `"db-fallback"` when the RPC is unreachable — the block still answers from the indexed table.
+- In classic mode the `contract` key is absent entirely.
+
+**What each number means (no double counting):** `onChain.totalRecibido` and `onChain.lista` count *all* incoming USDC payments to `centroPub` seen by Horizon — contract redemptions appear there too because the contract's USDC move is a SAC transfer that Horizon reports as a `payment`. `contract.redemptions[].contributionUsdc` is the same money broken down by `redeem` event; **do not add the contract block totals to `onChain`** — they are two views of overlapping data.
+
 ## POST /api/demo/fund
 Req `{ "publicKey" }` → `{ "txHash": "...", "amount": "5" }` (403 `DEMO_DISABLED`, 409 `ALREADY_FUNDED`)
 On mainnet the endpoint does not exist: 404 `NOT_FOUND` (`El modo demo no existe en la red principal`).
