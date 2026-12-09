@@ -80,6 +80,15 @@ test('fallo del SAC de HUELLA: trustline revocada → ACCOUNT_REVOKED', () => {
   assert.equal(err.status, 403);
 });
 
+test('SAC BalanceDeauthorizedError (#11) escalado sin id de contrato: ACCOUNT_REVOKED', () => {
+  // Texto real de simulateTransaction con la trustline HUELLA revocada (testnet).
+  const text = 'HostError: Error(Contract, #11)';
+  const err = simulationErrorToAppError(text, IDS);
+  assert.equal(err.code, 'ACCOUNT_REVOKED');
+  assert.equal(err.status, 403);
+  assert.equal(err.message, 'Esta cuenta fue suspendida por el Centro de Veteranos');
+});
+
 test('fallo del SAC de HUELLA: saldo insuficiente → INSUFFICIENT_BALANCE', () => {
   const text = `contract:${HUELLA_SAC}, topics:[error, Error(Contract, #10)], data:["balance is not sufficient"]`;
   const err = simulationErrorToAppError(text, IDS);
