@@ -490,6 +490,7 @@ export async function redeemSubmit({ signedXdr, signedAuthEntry }) {
     // Campos aditivos del modo contrato (null en clásico, como la API real).
     contributionUsdc: REDEEM_MODE === 'contract' ? entry.desglose.aporteUsdc : null,
     feeUsdc: REDEEM_MODE === 'contract' ? entry.desglose.feeUsdc : null,
+    paidUsdc: REDEEM_MODE === 'contract' ? entry.desglose.paidUsdc : null,
     routeId: REDEEM_MODE === 'contract' ? entry.desglose.routeId : null,
     createdAt: Date.now(),
   })
@@ -531,7 +532,10 @@ export async function getTransparencia() {
     porMap.set(p.merchantId, cur)
   }
   const totalCentro = payments.reduce((s, p) => s + Number(p.toCentro), 0)
+  // Misma forma aditiva que el backend en REDEEM_MODE=contract (PRD §5.4).
+  const contract = REDEEM_MODE === 'contract' ? mockContractBlock() : undefined
   return {
+    ...(contract ? { contract } : {}),
     totalCentro: fmt(totalCentro),
     pagos: payments.length,
     porComercio: [...porMap.values()].map((c) => ({
@@ -560,6 +564,51 @@ export async function getTransparencia() {
       fetchedAt: Date.now(),
     },
     revocaciones: [],
+  }
+}
+
+// Bloque `contract` del endpoint de transparencia en modo contrato: totales por
+// ruta, comisión de plataforma y últimos canjes como los entregaría el indexador
+// de eventos real (ver doc/API_CONTRACT.md → GET /api/transparencia).
+function mockContractBlock() {
+  const byRoute = new Map()
+  for (const r of redemptions) {
+    const routeId = r.routeId || 'malvinas-mza'
+    const cur = byRoute.get(routeId) || { routeId, beneficiary: CENTRO, contribution: 0, redemptions: 0 }
+    cur.contribution += Number(r.contributionUsdc || r.aporteUsdc || 0)
+    cur.redemptions += 1
+    byRoute.set(routeId, cur)
+  }
+  const feeTotal = redemptions.reduce((s, r) => s + Number(r.feeUsdc || 0), 0)
+  return {
+    contractId: MOCK_CONTRACT_ID,
+    contractUrl: `https://stellar.expert/explorer/testnet/contract/${MOCK_CONTRACT_ID}`,
+    routes: [...byRoute.values()].map((r) => ({
+      routeId: r.routeId,
+      beneficiary: r.beneficiary,
+      totalContributionUsdc: fmt(r.contribution),
+      redemptions: r.redemptions,
+    })),
+    platformFeeUsdc: fmt(feeTotal),
+    redemptions: redemptions.map((r) => {
+      const merchant = MERCHANTS.find((m) => m.id === r.merchantId)
+      return {
+        txHash: r.txHash,
+        ledger: 1234567,
+        createdAt: r.createdAt,
+        routeId: r.routeId || 'malvinas-mza',
+        visitor: `${r.pubkey.slice(0, 10)}…${r.pubkey.slice(-8)}`,
+        merchant: merchant?.pub || r.merchantId,
+        merchantName: merchant?.nombre || null,
+        paidUsdc: r.paidUsdc || '0.0000000',
+        contributionUsdc: r.contributionUsdc || r.aporteUsdc,
+        feeUsdc: r.feeUsdc || '0.0000000',
+        beneficiary: CENTRO,
+      }
+    }),
+    beneficiaryChanges: [],
+    source: 'contract-events',
+    lastIndexedLedger: 1234567,
   }
 }
 
