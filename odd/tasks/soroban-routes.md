@@ -25,7 +25,7 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 | T1 | S1, S2, S9 (contract README) | Devin CLI (L3) | done — reviewed (cargo test 18/18, clippy clean, re-run by Claude) | 6a6c712 |
 | T2 | S3 | Devin CLI (L3) | done — reviewed; testnet contract `CCIRZLM2OXYKFWWBZGQ5IQWJPAEIGOUSVJKO3EWYLGPCFJ5IBBAZ6KQH` verified on-chain by Claude | 787eaca, 906dc7e |
 | T3 | S4, S5 | Devin CLI (L3) | done — reviewed (Risk items 2,3: Claude read routesContract.js fully; npm test 41/41 re-run) | 6917b66, bfbaea8 |
-| T4 | S6 | Devin CLI (L3) | done — pending review | f9f8656, 8302bac, 45de6c0, 509ccb9, 0a92df9 |
+| T4 | S6 | Devin CLI (L3) | review: 1 correction requested (PROMPT-SOROBAN-T4-FIX.md) | f9f8656, 8302bac, 45de6c0, 509ccb9, 4c3026a |
 | T5 | S7 | Devin CLI (L3) | pending | — |
 | T6 | S8, S9 | Devin CLI (L3) | pending | — |
 
@@ -40,3 +40,4 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 - L6 T3 review: accepted. Testnet contract redemption tx c60ca0ee3a2274a54a386fa89b75261d1ad3e1e45f47201161c5bd0ffe573c9b (visitor −30 HUELLA, CENTRO +0.3214285, TREASURY +0.1285714, merchant −0.45). Classic e2e passes. Security review: pending key = sha256(nonce‖rootInvocation), local ed25519 check, exact expiration match, merchant entry never leaves server, re-simulation with signed auth, retval compared to local split. Advisories: A1 consumed entry → "El comercio no existe" (fix in T4); A2 SAC error escalated through our contract may map to generic CONTRACT_ERROR (pre-checks mitigate; revisit in T6 e2e revocation case); A3 /api/config awaits RPC without timeout (fix in T4); A4 ambiguous submit not visible → no DB row (T5 indexer covers transparency).
 - L7 T4: contract smoke passes signing through `web/src/lib/authEntry.js` (testnet tx 98317bd10d07f6d8ac503f92c378dad34ea61ba0505e1cc23443596eab3b5223; visitor -30 HUELLA, CENTRO +0.3214285, TREASURY +0.1285714, merchant -0.45); headless-Chrome click-through OK (screenshot data/redeem-browser-smoke.png); classic e2e OK; PR-3 review fixes shipped (HASH_MISMATCH on consumed entry, /api/config RPC timeout 3 s).
 
+- L8 T4 review: UX unchanged (screenshot checked), passphrase from /api/config, SDK still lazy. Blocker: authEntry.js validated only the root invocation; visitor signature also covers subInvocations and the contract is upgradeable → require exactly one HUELLA SAC burn(visitor, cost) sub-invocation; also fail closed when merchant pub cannot be resolved. Correction sent to Devin.
