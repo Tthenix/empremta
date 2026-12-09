@@ -22,8 +22,8 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 
 | ID | S# | Route | Status | Commit |
 |---|---|---|---|---|
-| T1 | S1, S2, S9 (contract README) | Devin CLI (L3) | in progress — brief `doc/prompts-archivo/Devin/PROMPT-SOROBAN-T1.md` | — |
-| T2 | S3 | Devin CLI (L3) | pending | — |
+| T1 | S1, S2, S9 (contract README) | Devin CLI (L3) | done — reviewed (cargo test 18/18, clippy clean, re-run by Claude) | 6a6c712 |
+| T2 | S3 | Devin CLI (L3) | in progress — brief `PROMPT-SOROBAN-T2.md`, branch `feat/soroban-scripts` | — |
 | T3 | S4, S5 | Devin CLI (L3) | pending | — |
 | T4 | S6 | Devin CLI (L3) | pending | — |
 | T5 | S7 | Devin CLI (L3) | pending | — |
@@ -35,3 +35,4 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 - L2: Env had no Rust toolchain; installed rustup (host x86_64-pc-windows-gnu, no MSVC on machine) + target wasm32v1-none. soroban-sdk latest stable = 30.0.0 (2026-11-24); stellar-cli latest = v30.0.1.
 - L3 (2026-12-09, user): "Para segui despues trabajando, pero usa Devin IA, para programar, no te gastes en programar, solo guialo y evalua que lo que hizo esta bien. Vos por lo demas mandale parejo"
   → Route: every task is written by Devin CLI (`devin -p --prompt-file <brief> --permission-mode dangerous`), brief archived in `doc/prompts-archivo/Devin/`. Claude writes briefs, reviews diffs, re-runs checks, and requests corrections.
+- L4 T1 review: accepted. Deviation: route ids are `String` (Soroban `Symbol` charset `[a-zA-Z0-9_]` rejects `malvinas-mza`); backend must send ScVal string. Error codes fixed 1..10. Wasm build needs `STELLAR_CLI_VERSION` env (SDK v30 build check) unless stellar-cli is on PATH. Tests map to every §3.7 checkbox (names: redeem_zero_contribution_route, redeem_zero_platform_bps, set_admin_transfers_administration, etc.).
