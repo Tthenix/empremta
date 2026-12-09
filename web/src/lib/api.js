@@ -165,13 +165,21 @@ export async function confirmRedeem(built) {
   const cfg = await getConfig()
   const passphrase = cfg?.networkPassphrase || undefined
   if (built?.mode === 'contract' || built?.authEntry) {
+    const { Asset } = await import('@stellar/stellar-sdk')
     const { decimalToStroops } = await import('./authEntry.js')
     const merchant = (await getMerchants()).find((m) => m.id === built.desglose?.merchant?.id)
+    // El contrato del SAC se deriva de huellaAsset + passphrase (nunca de la
+    // respuesta del build); sin merchantPub la inspección se niega a firmar.
+    const huellaContractId = cfg?.huellaAsset?.code && cfg?.huellaAsset?.issuer && passphrase
+      ? new Asset(cfg.huellaAsset.code, cfg.huellaAsset.issuer).contractId(passphrase)
+      : undefined
     const signedAuthEntry = await w.signAuthEntry(built.authEntry, built.validUntilLedger, passphrase, {
       contractId: cfg?.routesContractId,
       routeId: built.desglose?.routeId || cfg?.routeId,
       merchantPub: merchant?.pub,
       paidStroops: built.desglose?.paidUsdc != null ? decimalToStroops(built.desglose.paidUsdc) : undefined,
+      huellaContractId,
+      huellaCost: built.desglose?.huellasBurned != null ? BigInt(built.desglose.huellasBurned) * 10_000_000n : undefined,
     })
     return redeemSubmit({ signedAuthEntry })
   }

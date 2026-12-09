@@ -120,7 +120,9 @@ async function main() {
       contractId,
       routeId: built.desglose.routeId,
       merchantPub: merchant.pub,
-      paidStroops: decimalToStroops(built.desglose.paidUsdc)
+      paidStroops: decimalToStroops(built.desglose.paidUsdc),
+      huellaContractId: HUELLA.contractId(cfg.networkPassphrase),
+      huellaCost: BigInt(built.desglose.huellasBurned) * 10_000_000n
     });
     console.log(`Entrada OK: ruta ${summary.routeId}, comercio ${summary.merchant}, paid ${summary.paidStroops} stroops`);
     const signedAuthEntry = await signRedeemAuthEntry(built.authEntry, visitor, built.validUntilLedger, cfg.networkPassphrase);

@@ -21,8 +21,10 @@ const PASSPHRASE = 'Test SDF Network ; September 2015'
 const visitor = Keypair.random()
 const merchant = Keypair.random().publicKey()
 const contractId = StrKey.encodeContract(crypto.randomBytes(32))
+const huellaContractId = StrKey.encodeContract(crypto.randomBytes(32))
 const ROUTE_ID = 'malvinas-mza'
 const PAID = 64_285_714n
+const BURN = 300_000_000n // 30 HUELLA en stroops
 const REF = 'AB12CD34'
 const VALID_UNTIL = 999_999
 
@@ -36,8 +38,31 @@ function redeemArgs({ routeId = ROUTE_ID, visitorArg = visitor.publicKey(), merc
   ]
 }
 
+function contractCall({ contract, functionName, args, subs = [] }) {
+  return new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      new xdr.InvokeContractArgs({
+        contractAddress: new Address(contract).toScAddress(),
+        functionName,
+        args,
+      }),
+    ),
+    subInvocations: subs,
+  })
+}
+
+function burnArgs({ from = visitor.publicKey(), amount = BURN } = {}) {
+  return [new Address(from).toScVal(), nativeToScVal(amount, { type: 'i128' })]
+}
+
+// La sub-invocación que el contrato produce: burn(visitor, costo) en el SAC
+// de HUELLA, sin nada colgando por debajo.
+function burnInvocation({ contract = huellaContractId, functionName = 'burn', args = burnArgs(), subs = [] } = {}) {
+  return contractCall({ contract, functionName, args, subs })
+}
+
 // Entrada sin firmar, igual que la que devuelve /api/redeem/build.
-function buildEntry({ addressPub = visitor.publicKey(), contract = contractId, functionName = 'redeem', args = redeemArgs(), nonce = 1_234n } = {}) {
+function buildEntry({ addressPub = visitor.publicKey(), contract = contractId, functionName = 'redeem', args = redeemArgs(), subs = [burnInvocation()], nonce = 1_234n } = {}) {
   return new xdr.SorobanAuthorizationEntry({
     credentials: xdr.SorobanCredentials.sorobanCredentialsAddress(
       new xdr.SorobanAddressCredentials({
@@ -55,7 +80,7 @@ function buildEntry({ addressPub = visitor.publicKey(), contract = contractId, f
           args,
         }),
       ),
-      subInvocations: [],
+      subInvocations: subs,
     }),
   }).toXDR('base64')
 }
@@ -66,6 +91,8 @@ const expected = {
   routeId: ROUTE_ID,
   merchantPub: merchant,
   paidStroops: PAID,
+  huellaContractId,
+  huellaCost: BURN,
 }
 
 test('entrada válida: la inspección devuelve el resumen decodificado', () => {
@@ -150,6 +177,78 @@ test('otra ruta: se niega a firmar', () => {
   const args = redeemArgs({ routeId: 'ruta-2' })
   assert.throws(
     () => inspectRedeemAuthEntry(buildEntry({ args }), expected),
+    /no coincide/,
+  )
+})
+
+test('sub-invocación extra (ej. transfer de USDC): se niega a firmar', () => {
+  const usdcTransfer = contractCall({
+    contract: StrKey.encodeContract(crypto.randomBytes(32)),
+    functionName: 'transfer',
+    args: [
+      new Address(visitor.publicKey()).toScVal(),
+      new Address(Keypair.random().publicKey()).toScVal(),
+      nativeToScVal(1n, { type: 'i128' }),
+    ],
+  })
+  assert.throws(
+    () => inspectRedeemAuthEntry(buildEntry({ subs: [burnInvocation(), usdcTransfer] }), expected),
+    /no coincide/,
+  )
+})
+
+test('burn en otro contrato: se niega a firmar', () => {
+  const other = StrKey.encodeContract(crypto.randomBytes(32))
+  assert.throws(
+    () => inspectRedeemAuthEntry(buildEntry({ subs: [burnInvocation({ contract: other })] }), expected),
+    /no coincide/,
+  )
+})
+
+test('burn para otra cuenta: se niega a firmar', () => {
+  const args = burnArgs({ from: Keypair.random().publicKey() })
+  assert.throws(
+    () => inspectRedeemAuthEntry(buildEntry({ subs: [burnInvocation({ args })] }), expected),
+    /no coincide/,
+  )
+})
+
+test('burn por un monto distinto del esperado: se niega a firmar', () => {
+  const args = burnArgs({ amount: BURN + 1n })
+  assert.throws(
+    () => inspectRedeemAuthEntry(buildEntry({ subs: [burnInvocation({ args })] }), expected),
+    /no coincide/,
+  )
+})
+
+test('burn con sub-invocación anidada: se niega a firmar', () => {
+  assert.throws(
+    () => inspectRedeemAuthEntry(buildEntry({ subs: [burnInvocation({ subs: [burnInvocation()] })] }), expected),
+    /no coincide/,
+  )
+})
+
+test('sin el burn de HUELLA: se niega a firmar', () => {
+  assert.throws(
+    () => inspectRedeemAuthEntry(buildEntry({ subs: [] }), expected),
+    /no coincide/,
+  )
+})
+
+test('burn sin costo esperado: acepta ≤ 100 HUELLA, rechaza más', () => {
+  const sinCosto = { ...expected, huellaCost: undefined }
+  const summary = inspectRedeemAuthEntry(buildEntry(), sinCosto)
+  assert.equal(summary.paidStroops, PAID)
+  const args = burnArgs({ amount: 1_000_000_001n })
+  assert.throws(
+    () => inspectRedeemAuthEntry(buildEntry({ subs: [burnInvocation({ args })] }), sinCosto),
+    /no coincide/,
+  )
+})
+
+test('comercio que no se pudo resolver: se niega a firmar', () => {
+  assert.throws(
+    () => inspectRedeemAuthEntry(buildEntry(), { ...expected, merchantPub: undefined }),
     /no coincide/,
   )
 })
