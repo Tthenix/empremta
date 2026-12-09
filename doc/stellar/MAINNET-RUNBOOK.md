@@ -10,6 +10,8 @@ Pasos para desplegar el contrato Soroban de rutas ([`contracts/empremta-routes/`
 - [ ] **Trustlines de USDC de Circle (mainnet)** abiertas en `CENTRO` (beneficiario), en la cuenta plataforma (la multifirma) y en cada comercio (`MERCHANT_1_PUB`, `MERCHANT_2_PUB` si existe). El issuer de USDC de Circle en mainnet es `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`.
 - [ ] **`ISSUER` fondeada con XLM** para fees de red y renta de storage Soroban (upload del wasm, instancia del contrato, entradas persistentes de rutas y comercios). Unos pocos XLM alcanzan para el deploy; monitorear el saldo después (ver §6).
 - [ ] **Proveedores elegidos por el operador:** `HORIZON_URL` y `SOROBAN_RPC_URL` explícitas de mainnet. No hay default: ninguna puede contener `testnet` ni `futurenet` (el guard las rechaza).
+- [ ] **`ISSUER` con flags `AUTH_REQUIRED | AUTH_REVOCABLE`** (`setOptions`) **antes** de que exista cualquier trustline de HUELLA. En testnet lo hace `scripts/setup-testnet.js`; en mainnet no hay script: se hace a mano una sola vez. Sin `AUTH_REVOCABLE` la suspensión de cuentas (`npm run revocar`) no funciona.
+- [ ] **Cuentas de mainnet creadas y fondeadas a mano** (no hay Friendbot): `ISSUER`, `CENTRO`, `TREASURY` y cada comercio, con XLM para su reserva base y sus trustlines.
 - [ ] **Cada comercio con saldo USDC real** suficiente para contribution + fee por canje esperado.
 - [ ] **Toolchain del operador:** Rust + `cargo` con el target `wasm32v1-none`, `stellar-cli` ≥ v30 (o `STELLAR_CLI_VERSION` exportada para compilar con cargo) y Node ≥ 22.12.
 
@@ -36,6 +38,9 @@ Partir de `.env.example` y completar en un `.env` local del operador (nunca comm
 | `ROUTES_CONTRACT_ID` | Vacío hasta el deploy; luego el id que imprime el script (o `data/soroban-mainnet.json`) |
 | `ROUTE_ID` | `malvinas-mza` |
 | `REDEEM_MODE` | `classic` hasta verificar el deploy; `contract` para operar |
+| `MERCHANT_1_SECRET` / `MERCHANT_2_SECRET` | Necesarias en el **servidor**: en el piloto el backend custodia al comercio y firma su autorización en cada canje (decisión D8 del PRD). Tratarlas como secretos de producción |
+| `QR_SECRET`, `PUBLIC_BASE_URL`, `DB_PATH` | Igual que en producción hoy. **No cambiar `QR_SECRET`**: el código de cada cartel QR impreso es un HMAC con esa clave; si se rota, hay que reimprimir todos los carteles |
+| `EVENTS_START_LEDGER` | Ledger del deploy del contrato, para que el indexador de transparencia arranque desde ahí |
 
 ## 2. Build y tests del contrato
 
