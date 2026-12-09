@@ -129,23 +129,31 @@ export function simulationErrorToAppError(text, ids = {}) {
     attributed.push({ code: Number(codeMatch[1]), contractId });
   }
 
-  // Un error sin contrato atribuido (o emitido por nuestro contrato) se mapea
-  // con la tabla de códigos 1..10 del contrato de rutas.
+  // Un error emitido por nuestro contrato, o sin contrato atribuido y con
+  // código 1..10, se mapea con la tabla del contrato de rutas. El código 11
+  // no es nuestro: es BalanceDeauthorizedError del SAC y a veces escala sin
+  // id ("HostError: Error(Contract, #11)").
+  const unattributed = attributed.find((e) => e.contractId === null);
   const own = attributed.find((e) => e.contractId === ids.routesContractId)
-    || attributed.find((e) => e.contractId === null);
+    || (unattributed?.code === 11 ? null : unattributed);
   if (own) return contractCodeToAppError(own.code);
 
-  // Fallos del SAC de HUELLA (burn): trustline revocada o saldo insuficiente.
+  // Fallos del SAC de HUELLA (burn) o de USDC: trustline revocada o saldo.
   const sacError = attributed.find((e) => e.contractId === ids.huellaSacId || e.contractId === ids.usdcSacId);
   if (sacError) {
+    const deauthorized = sacError.code === 11 || /authoriz/i.test(message);
     if (sacError.contractId === ids.usdcSacId) {
-      return /authoriz/i.test(message)
+      return deauthorized
         ? new AppError('ACCOUNT_REVOKED', 'La cuenta del comercio no está autorizada para USDC', 403)
         : new AppError('MERCHANT_NO_FUNDS', 'El comercio no tiene saldo para el aporte', 400);
     }
-    return /authoriz/i.test(message)
+    return deauthorized
       ? new AppError('ACCOUNT_REVOKED', 'Esta cuenta fue suspendida por el Centro de Veteranos', 403)
       : new AppError('INSUFFICIENT_BALANCE', 'No tenés Huellas suficientes para canjear', 400);
+  }
+
+  if (unattributed?.code === 11) {
+    return new AppError('ACCOUNT_REVOKED', 'Esta cuenta fue suspendida por el Centro de Veteranos', 403);
   }
 
   // Sin atribución por id: heurística por texto del error del host.
