@@ -26,7 +26,7 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 | T2 | S3 | Devin CLI (L3) | done — reviewed; testnet contract `CCIRZLM2OXYKFWWBZGQ5IQWJPAEIGOUSVJKO3EWYLGPCFJ5IBBAZ6KQH` verified on-chain by Claude | 787eaca, 906dc7e |
 | T3 | S4, S5 | Devin CLI (L3) | done — reviewed (Risk items 2,3: Claude read routesContract.js fully; npm test 41/41 re-run) | 6917b66, bfbaea8 |
 | T4 | S6 | Devin CLI (L3) | done — reviewed after 1 correction (full auth-tree check); npm test 69/69 re-run | f9f8656, 8302bac, 45de6c0, 509ccb9, 4c3026a, cc15677 |
-| T5 | S7 | Devin CLI (L3) | in progress — brief `PROMPT-SOROBAN-T5.md`, branch `feat/soroban-transparency` | — |
+| T5 | S7 | Devin CLI (L3) | done — branch `feat/soroban-transparency`, awaiting review | 401cf9e, 7c516b0, 62f3c94 |
 | T6 | S8, S9 | Devin CLI (L3) | pending | — |
 
 ## Log
@@ -42,3 +42,4 @@ The authoritative spec is `PRD-SOROBAN-RUTAS.md` (repo root). Each S# points to 
 
 - L8 T4 review: UX unchanged (screenshot checked), passphrase from /api/config, SDK still lazy. Blocker: authEntry.js validated only the root invocation; visitor signature also covers subInvocations and the contract is upgradeable → require exactly one HUELLA SAC burn(visitor, cost) sub-invocation; also fail closed when merchant pub cannot be resolved. Correction sent to Devin.
 - L9 T4 correction accepted: visitor entry must be exactly redeem + one HUELLA SAC burn(visitor, huellaCost); huella SAC id derived in browser from /api/config huellaAsset; merchant unresolved → refuse. Testnet tx d1387d6db1db37c8b13a7e51f87514db1a006ba2e4d4bd4bd13b935bb5279257.
+- L10 T5: contract event indexer shipped (`server/eventIndexer.js`, 919-line unit incl. tests — over the 400-line slice budget, kept together so tests ride with code). npm test 88/88, web lint+build green. Testnet verified: smoke redeem cc228a0a5ee77778018241d60d8735fbcbefbed6b04631bacf28e625736dbedf indexed at ledger 6165922; endpoint serves source contract-events (lastIndexedLedger 6165947), restart leaves 13 deduped rows, unreachable RPC → db-fallback, classic mode omits the contract key. Bug found in verification: getEvents pages are range-limited — an empty page can sit mid-range; drain must continue until the cursor's encoded ledger reaches latestLedger.
