@@ -10,21 +10,26 @@ All amounts are **strings** with up to 7 decimals (e.g. `"2.5000000"` or `"2.50"
 ```
 
 with HTTP 4xx/5xx. `message` is already human-readable Rioplatense Spanish; the UI shows it as-is.
-Known codes: `INVALID_INPUT`, `INVALID_SIGNATURE`, `EXPIRED`, `INVALID_CODE`, `TOO_FAR`, `ALREADY_VISITED`, `HASH_MISMATCH`, `INSUFFICIENT_BALANCE`, `NOT_ONBOARDED`, `ALREADY_FUNDED`, `ALREADY_PAID`, `DEMO_DISABLED`, `ACCOUNT_REVOKED`, `ALREADY_ONBOARDED`, `HORIZON_ERROR`, `HORIZON_UNAVAILABLE`, `RATE_LIMITED`, `NOT_ENOUGH_VISITS`, `NOT_FOUND`.
+Known codes: `INVALID_INPUT`, `INVALID_SIGNATURE`, `EXPIRED`, `INVALID_CODE`, `TOO_FAR`, `ALREADY_VISITED`, `HASH_MISMATCH`, `INSUFFICIENT_BALANCE`, `NOT_ONBOARDED`, `ALREADY_FUNDED`, `ALREADY_PAID`, `DEMO_DISABLED`, `ACCOUNT_REVOKED`, `ALREADY_ONBOARDED`, `HORIZON_ERROR`, `HORIZON_UNAVAILABLE`, `RATE_LIMITED`, `NOT_ENOUGH_VISITS`, `NOT_FOUND`, `MERCHANT_NO_FUNDS`, `ROUTE_UNAVAILABLE`, `CONTRACT_ERROR`.
 
 ## GET /api/config
 ```json
-{ "network": "testnet", "usdcMode": "mock", "usdcLabel": "USDC (prueba)",
+{ "network": "testnet", "networkPassphrase": "Test SDF Network ; September 2015",
+  "usdcMode": "mock", "usdcLabel": "USDC (prueba)",
   "usdcAsset": { "code": "USDC", "issuer": "G..." },
   "huellaAsset": { "code": "HUELLA", "issuer": "G..." },
   "demoMode": true, "huellasPorVisita": 10, "costoCanje": 30,
   "descuentoPct": 10, "descuentoMaxUsdc": "1",
   "arsPerUsdc": "1400", "aportePct": null, "descuentoMaxArs": "2000", "maxTicketArs": "50000",
+  "redeemMode": "classic", "routesContractId": null, "routeId": "malvinas-mza",
+  "platformBps": null,
   "explorerTxUrl": "https://stellar.expert/explorer/testnet/tx/",
   "explorerAccountUrl": "https://stellar.expert/explorer/testnet/account/",
   "centroLabel": "Centro de Veteranos (cuenta de demostración)",
   "centroPub": "G..." }
 ```
+
+`network` is `"testnet"` or `"mainnet"`; `networkPassphrase`, `explorerTxUrl` and `explorerAccountUrl` always match it (the UI must sign with `networkPassphrase`, never a hardcoded passphrase). `redeemMode` is `"classic"` or `"contract"`. `routesContractId`, `routeId` and `platformBps` are additive: `routesContractId` is `null` when no contract id is configured; `routeId` defaults to `"malvinas-mza"`; `platformBps` is `null` in classic mode or when the contract cannot be read.
 
 ## GET /api/stops
 ```json
@@ -87,11 +92,27 @@ Req `{ "publicKey", "merchantId": "m1", "amountArs": "10000", "ref": "AB12CD34" 
 ```
 The built classic transaction has source `publicKey`, memo `canje:<ref>`, a HUELLA payment of `costoCanje` to the issuer (burn), and a USDC payment to `centroPub` whose operation source is the merchant account. ARS→USDC conversion uses integer scaled arithmetic and floors to 7 decimals. Amounts producing a zero contribution → `INVALID_INPUT`. Missing own visits → 400 `NOT_ENOUGH_VISITS`; insufficient HUELLA → `INSUFFICIENT_BALANCE`; insufficient merchant USDC → `MERCHANT_NO_FUNDS`; duplicate merchant `ref` → 409 `ALREADY_PAID`.
 
+When `redeemMode` is `"contract"` the response has no `xdr`; the visitor instead signs a Soroban authorization entry for the `redeem` invocation of `routesContractId`:
+
+```json
+{ "mode": "contract",
+  "authEntry": "<SorobanAuthorizationEntry XDR, base64>",
+  "validUntilLedger": 1234567,
+  "desglose": { "amountArs": "10000.00", "discountArs": "1000.00", "totalArs": "9000.00",
+                "aporteUsdc": "0.3214285", "paidUsdc": "6.4285714", "feeUsdc": "0.1285714",
+                "arsPerUsdc": "1400", "aportePct": 5, "routeId": "malvinas-mza",
+                "huellasBurned": 30, "merchant": { "id": "m1", "nombre": "..." } } }
+```
+
+`desglose` is the classic shape plus additive `paidUsdc` (the ARS ticket converted to USDC — the contract's `paid` base amount), `feeUsdc` (platform fee) and `routeId`. On-chain the merchant pays `aporteUsdc + feeUsdc` (contribution + fee); the visitor burns `huellasBurned` HUELLA and pays the merchant off-chain in ARS. The wallet signs `authEntry` (e.g. Freighter `signAuthEntry`) and submits it to `/api/redeem/submit` before `validUntilLedger`. Same validations and order as classic; contract rejections surface as `ROUTE_UNAVAILABLE` (502, ruta inexistente/inactiva), `INVALID_INPUT` (comercio no habilitado / monto inválido), `ALREADY_PAID` (ref repetida on-chain), `ACCOUNT_REVOKED`, `INSUFFICIENT_BALANCE`, `MERCHANT_NO_FUNDS` or `CONTRACT_ERROR` (502).
+
 ## POST /api/redeem/submit
 Req `{ "signedXdr": "AAAA..." }` → `{ "txHash": "...", "desglose": { ...same as build } }`. The server accepts only the exact hash it built, co-signs as custodial merchant, issuer fee-bumps, and persists the redemption atomically after submission.
 
+When `redeemMode` is `"contract"` the request is instead `{ "signedAuthEntry": "AAAA..." }` — the visitor-signed `SorobanAuthorizationEntry` from build. The server verifies the signature locally, re-simulates, submits the contract invocation and returns `{ "txHash", "desglose" }` of the Soroban transaction. An entry that doesn't match a pending build → `HASH_MISMATCH`; a bad signature → `INVALID_SIGNATURE`; same `ref` reuse → 409 `ALREADY_PAID`.
+
 ## GET /api/merchants/:id/redemptions?since=<ms epoch, optional>
-`[ { "txHash", "ref", "amountArs", "discountArs", "aporteUsdc", "huellasBurned", "createdAt" } ]`, newest first.
+`[ { "txHash", "ref", "amountArs", "discountArs", "aporteUsdc", "huellasBurned", "contributionUsdc", "feeUsdc", "routeId", "createdAt" } ]`, newest first. `contributionUsdc`, `feeUsdc` and `routeId` are additive and `null` for classic-mode redemptions; in contract mode they are the amounts returned by the contract and the route used.
 
 ## GET /api/merchants
 `[ { "id": "m1", "nombre": "...", "direccion": "...", "pctCentro": 5, "lat": null, "lng": null, "pub": "G..." } ]`
@@ -125,9 +146,10 @@ The existing top-level fields always come from the application database and now 
 
 ## POST /api/demo/fund
 Req `{ "publicKey" }` → `{ "txHash": "...", "amount": "5" }` (403 `DEMO_DISABLED`, 409 `ALREADY_FUNDED`)
+On mainnet the endpoint does not exist: 404 `NOT_FOUND` (`El modo demo no existe en la red principal`).
 
 ## GET /.well-known/stellar.toml
-Additive non-JSON metadata endpoint. Responds `200 text/plain; charset=utf-8` with `Access-Control-Allow-Origin: *` and a SEP-1 TOML document for testnet: organization marked as demo, accounts controlled by the demo, and the HUELLA currency (`status = "test"`, issuer, display decimals, non-redemption conditions).
+Additive non-JSON metadata endpoint. Responds `200 text/plain; charset=utf-8` with `Access-Control-Allow-Origin: *` and a SEP-1 TOML document for the configured network: organization marked as demo, accounts controlled by the demo, and the HUELLA currency (`status = "test"` on testnet, `"live"` on mainnet, issuer, display decimals, non-redemption conditions). `NETWORK_PASSPHRASE` matches `GET /api/config`.
 
 ## QR / URLs
 - Stop QR: `${PUBLIC_BASE_URL}/v/${stopId}?c=${HMAC_SHA256(QR_SECRET, stopId).hex.slice(0,16)}`

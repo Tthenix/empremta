@@ -3,7 +3,6 @@ import {
   Horizon,
   Keypair,
   Memo,
-  Networks,
   Operation,
   StrKey,
   TransactionBuilder
@@ -55,7 +54,7 @@ export function verifyBuiltTx(signedXdr, expectedKind = null) {
   }
   let tx;
   try {
-    tx = TransactionBuilder.fromXDR(signedXdr, Networks.TESTNET);
+    tx = TransactionBuilder.fromXDR(signedXdr, config.networkPassphrase);
   } catch {
     throw invalidInput('El XDR firmado no se pudo leer');
   }
@@ -158,7 +157,7 @@ export async function buildOnboarding(publicKey) {
   const issuerAccount = await loadAccount(config.issuerPub);
   const builder = new TransactionBuilder(issuerAccount, {
     fee: '1000',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.beginSponsoringFutureReserves({ sponsoredId: publicKey }))
     .addOperation(Operation.createAccount({ destination: publicKey, startingBalance: '0' }))
@@ -230,7 +229,7 @@ export async function mintVisit(publicKey, stopId) {
   const issuerAccount = await loadAccount(config.issuerPub);
   const tx = new TransactionBuilder(issuerAccount, {
     fee: '1000',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.payment({
       destination: publicKey,
@@ -253,7 +252,7 @@ export async function demoFund(publicKey) {
   const treasuryAccount = await loadAccount(config.treasuryPub);
   const tx = new TransactionBuilder(treasuryAccount, {
     fee: '1000',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.payment({
       destination: publicKey,
@@ -334,7 +333,7 @@ export async function buildPayment({ publicKey, merchant, amount, ref, useHuella
   const visitorAccount = await loadAccount(publicKey);
   const builder = new TransactionBuilder(visitorAccount, {
     fee: '100',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.payment({
       destination: merchant.pub,
@@ -370,7 +369,7 @@ export async function submitPayment(signedXdr) {
       issuerKeypair(),
       '1000',
       tx,
-      Networks.TESTNET
+      config.networkPassphrase
     );
     feeBump.sign(issuerKeypair());
     const result = await submitTransactionWithRecovery(feeBump);
@@ -381,7 +380,7 @@ export async function submitPayment(signedXdr) {
   }
 }
 
-function merchantKeypair(merchant) {
+export function merchantKeypair(merchant) {
   const secret = process.env[merchant.secretEnv];
   if (!secret) throw new Error(`Falta ${merchant.secretEnv} en .env`);
   return Keypair.fromSecret(secret);
@@ -443,11 +442,15 @@ export function splitRedemption({ amountArs, merchantPctCentro }) {
   if (aporteStroops <= 0n) {
     throw invalidInput('El monto es demasiado chico para calcular el aporte al Centro');
   }
+  // What the visitor pays, in USDC stroops: totalCents/100 ARS at rateScaled/10^4
+  // ARS per USDC, floored to stroops (the contract's `paid` argument, §5.2).
+  const paidStroops = totalCents * 10_000_000n * 10_000n / (100n * rateScaled);
   return {
     amountCents,
     discountCents,
     totalCents,
     aporteStroops,
+    paidStroops,
     aportePct: Number(aportePct),
     huellasBurned: config.costoCanje
   };
@@ -488,7 +491,7 @@ export async function buildRedemption({ publicKey, merchant, amountArs, ref }) {
   const visitorAccount = await loadAccount(publicKey);
   const tx = new TransactionBuilder(visitorAccount, {
     fee: '100',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.payment({
       destination: config.issuerPub,
@@ -516,7 +519,7 @@ export async function submitRedemption(signedXdr, merchant) {
       issuerKeypair(),
       '1000',
       tx,
-      Networks.TESTNET
+      config.networkPassphrase
     );
     feeBump.sign(issuerKeypair());
     const result = await submitTransactionWithRecovery(feeBump);

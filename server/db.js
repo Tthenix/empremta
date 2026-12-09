@@ -55,6 +55,15 @@ CREATE TABLE IF NOT EXISTS redemptions (
 CREATE UNIQUE INDEX IF NOT EXISTS redemptions_merchant_ref ON redemptions(merchant_id, ref);
 `);
 
+// Soroban (REDEEM_MODE=contract): additive nullable columns for the contract
+// split. Classic rows keep NULL here; nothing existing is altered or dropped.
+const redemptionColumns = db.prepare('PRAGMA table_info(redemptions)').all().map((column) => column.name);
+for (const [name, type] of [['contribution_usdc', 'TEXT'], ['fee_usdc', 'TEXT'], ['route_id', 'TEXT']]) {
+  if (!redemptionColumns.includes(name)) {
+    db.exec(`ALTER TABLE redemptions ADD COLUMN ${name} ${type}`);
+  }
+}
+
 export function recordVisitor(pubkey, onboardTx) {
   db.prepare('INSERT OR IGNORE INTO visitors (pubkey, onboard_tx, created_at) VALUES (?, ?, ?)')
     .run(pubkey, onboardTx || null, Date.now());
@@ -118,10 +127,11 @@ export function listPayments() {
     FROM payments ORDER BY created_at DESC`).all();
 }
 
-export function recordRedemption({ txHash, ref, pubkey, merchantId, desglose }) {
+export function recordRedemption({ txHash, ref, pubkey, merchantId, desglose, contributionUsdc = null, feeUsdc = null, routeId = null }) {
   db.prepare(`INSERT INTO redemptions (
-    tx_hash, ref, pubkey, merchant_id, amount_ars, discount_ars, aporte_usdc, huellas_burned, created_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    tx_hash, ref, pubkey, merchant_id, amount_ars, discount_ars, aporte_usdc, huellas_burned,
+    contribution_usdc, fee_usdc, route_id, created_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     txHash,
     ref,
     pubkey,
@@ -130,6 +140,9 @@ export function recordRedemption({ txHash, ref, pubkey, merchantId, desglose }) 
     desglose.discountArs,
     desglose.aporteUsdc,
     desglose.huellasBurned,
+    contributionUsdc,
+    feeUsdc,
+    routeId,
     Date.now()
   );
 }
@@ -141,7 +154,8 @@ export function hasRedemptionRef(merchantId, ref) {
 export function listMerchantRedemptions(merchantId, since = null) {
   const params = [merchantId];
   let sql = `SELECT tx_hash AS txHash, ref, amount_ars AS amountArs, discount_ars AS discountArs,
-    aporte_usdc AS aporteUsdc, huellas_burned AS huellasBurned, created_at AS createdAt
+    aporte_usdc AS aporteUsdc, huellas_burned AS huellasBurned,
+    contribution_usdc AS contributionUsdc, fee_usdc AS feeUsdc, route_id AS routeId, created_at AS createdAt
     FROM redemptions WHERE merchant_id = ?`;
   if (since !== null && since !== undefined && Number.isFinite(Number(since))) {
     sql += ' AND created_at > ?';
@@ -154,7 +168,8 @@ export function listMerchantRedemptions(merchantId, since = null) {
 export function listRedemptions() {
   return db.prepare(`SELECT tx_hash AS txHash, ref, pubkey, merchant_id AS merchantId,
     amount_ars AS amountArs, discount_ars AS discountArs, aporte_usdc AS aporteUsdc,
-    huellas_burned AS huellasBurned, created_at AS createdAt
+    huellas_burned AS huellasBurned, contribution_usdc AS contributionUsdc, fee_usdc AS feeUsdc,
+    route_id AS routeId, created_at AS createdAt
     FROM redemptions ORDER BY created_at DESC`).all();
 }
 

@@ -1,4 +1,4 @@
-import { Networks, StrKey } from '@stellar/stellar-sdk';
+import { StrKey } from '@stellar/stellar-sdk';
 import { config } from './config.js';
 
 function tomlString(value) {
@@ -29,9 +29,9 @@ export function buildStellarToml() {
     .join(',\n');
   const logoUrl = `${origin}/icons/app-icon-1024.png`;
 
-  return `# Empremta · Ruta de la Memoria · Stellar testnet
+  return `# Empremta · Ruta de la Memoria · Stellar ${config.network}
 VERSION = "2.7.0"
-NETWORK_PASSPHRASE = ${tomlString(Networks.TESTNET)}
+NETWORK_PASSPHRASE = ${tomlString(config.networkPassphrase)}
 ACCOUNTS = [
 ${accounts}
 ]
@@ -46,7 +46,7 @@ ORG_DESCRIPTION = "Proyecto de demostración de hackathon para una ruta de memor
 [[CURRENCIES]]
 code = "HUELLA"
 issuer = ${tomlString(config.issuerPub)}
-status = "test"
+status = "${config.network === 'testnet' ? 'test' : 'live'}"
 display_decimals = 0
 name = "Huella Ruta"
 desc = "Unidad de participación de demostración emitida en Stellar testnet para registrar visitas de la Ruta de la Memoria. No tiene valor monetario."

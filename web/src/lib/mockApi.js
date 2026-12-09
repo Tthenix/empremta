@@ -186,6 +186,7 @@ export async function getConfig() {
   await delay()
   return {
     network: 'testnet',
+    networkPassphrase: 'Test SDF Network ; September 2015',
     usdcMode: 'mock',
     usdcLabel: 'USDC (prueba)',
     usdcAsset: { code: 'USDC', issuer: USDC_ISSUER },
@@ -200,6 +201,10 @@ export async function getConfig() {
     descuentoMaxArs: String(DESCUENTO_MAX_ARS),
     explorerTxUrl: 'https://stellar.expert/explorer/testnet/tx/',
     explorerAccountUrl: 'https://stellar.expert/explorer/testnet/account/',
+    redeemMode: 'classic',
+    routesContractId: null,
+    routeId: 'malvinas-mza',
+    platformBps: null,
     centroLabel: 'Centro de Veteranos (cuenta de demostración)',
     centroPub: CENTRO,
   }

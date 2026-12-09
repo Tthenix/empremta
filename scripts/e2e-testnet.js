@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Keypair, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
 import { config } from '../server/config.js';
 import { getMerchant, stops } from '../server/content.js';
 import { recordVisitor } from '../server/db.js';
@@ -26,7 +26,7 @@ const apiBase = process.env.E2E_API_URL || `http://localhost:${apiPort}`;
 let serverProcess = null;
 
 function signXdr(xdr, keypair) {
-  const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+  const tx = TransactionBuilder.fromXDR(xdr, config.networkPassphrase);
   tx.sign(keypair);
   return tx.toXDR();
 }
@@ -166,7 +166,7 @@ async function apiRedeemBuild(payload) {
 
 async function apiRedeemSubmit(signedXdr) {
   if (useHttp) return postJson('/api/redeem/submit', { signedXdr });
-  return submitMerchantRedemption(signedXdr);
+  return submitMerchantRedemption({ signedXdr });
 }
 
 async function onboardVisitor(visitor) {
@@ -361,7 +361,7 @@ async function verifyTransferredHuellasWithoutVisits() {
   const donorAccount = await server.loadAccount(donor.publicKey());
   const inner = new TransactionBuilder(donorAccount, {
     fee: '100',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.payment({
       destination: recipient.publicKey(),
@@ -372,7 +372,7 @@ async function verifyTransferredHuellasWithoutVisits() {
     .build();
   inner.sign(donor);
   const issuer = Keypair.fromSecret(config.issuerSecret);
-  const feeBump = TransactionBuilder.buildFeeBumpTransaction(issuer, '1000', inner, Networks.TESTNET);
+  const feeBump = TransactionBuilder.buildFeeBumpTransaction(issuer, '1000', inner, config.networkPassphrase);
   feeBump.sign(issuer);
   const transfer = await server.submitTransaction(feeBump);
   printTx('Transferencia HUELLA sin visitas del receptor', transfer.hash);

@@ -1,7 +1,10 @@
+import { config } from './config.js';
 import { getMerchant } from './content.js';
 import { hasRedemptionRef, recordRedemption } from './db.js';
 import { assertCanjeVisits } from './eligibility.js';
 import { AppError, invalidInput } from './errors.js';
+import { fmtStroops } from './money.js';
+import { buildContractRedemption, peekContractBuildMeta, submitContractRedemption } from './routesContract.js';
 import { assertVisitorHuellaAccess, buildRedemption, submitRedemption, verifyBuiltTx } from './stellar.js';
 
 function peekRedemptionMeta(signedXdr) {
@@ -24,6 +27,14 @@ export async function buildMerchantRedemption(input) {
   if (typeof input?.ref === 'string' && hasRedemptionRef(merchant.id, input.ref)) throw alreadyPaid();
   await assertVisitorHuellaAccess(input.publicKey);
   assertCanjeVisits(input.publicKey);
+  if (config.redeemMode === 'contract') {
+    return buildContractRedemption({
+      publicKey: input.publicKey,
+      merchant,
+      amountArs: input.amountArs,
+      ref: input.ref
+    });
+  }
   return buildRedemption({
     publicKey: input.publicKey,
     merchant,
@@ -32,8 +43,12 @@ export async function buildMerchantRedemption(input) {
   });
 }
 
-export async function submitMerchantRedemption(signedXdr) {
-  const meta = peekRedemptionMeta(signedXdr);
+// REDEEM_MODE=contract: recibe { signedAuthEntry }; clásico: { signedXdr }.
+export async function submitMerchantRedemption(input) {
+  const signedXdr = input?.signedXdr;
+  const meta = config.redeemMode === 'contract'
+    ? peekContractBuildMeta(input?.signedAuthEntry)
+    : peekRedemptionMeta(signedXdr);
   const merchant = meta ? getMerchant(meta.merchantId) : null;
   const lockKey = meta ? `${meta.merchantId}:${meta.ref}` : null;
   if (!merchant) throw invalidInput('El comercio no existe');
@@ -44,14 +59,21 @@ export async function submitMerchantRedemption(signedXdr) {
   try {
     // Re-check revocation at submit: the account may have been suspended after build.
     if (meta?.publicKey) await assertVisitorHuellaAccess(meta.publicKey);
-    const result = await submitRedemption(signedXdr, merchant);
+    const result = config.redeemMode === 'contract'
+      ? await submitContractRedemption(input?.signedAuthEntry)
+      : await submitRedemption(signedXdr, merchant);
     try {
       recordRedemption({
         txHash: result.txHash,
         ref: result.meta.ref,
         pubkey: result.meta.publicKey,
         merchantId: result.meta.merchantId,
-        desglose: result.desglose
+        desglose: result.desglose,
+        // El contrato devuelve contribution/fee en stroops; se persisten en
+        // el mismo formato decimal que aporte_usdc.
+        contributionUsdc: result.contribution != null ? fmtStroops(BigInt(result.contribution)) : null,
+        feeUsdc: result.fee != null ? fmtStroops(BigInt(result.fee)) : null,
+        routeId: result.routeId ?? null
       });
     } catch (err) {
       if (String(err?.code || '').includes('SQLITE_CONSTRAINT')) throw alreadyPaid();
