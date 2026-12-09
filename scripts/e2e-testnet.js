@@ -654,7 +654,7 @@ async function simulateRawRedeem({ visitorPub, merchant, ref }) {
 async function verifyContractEventIndexed(txHash) {
   let probe;
   try {
-    probe = await fetch(`${apiBase}/api/transparency`);
+    probe = await fetch(`${apiBase}/api/transparencia`);
   } catch {
     console.log('indexador no disponible en esta rama — se omite');
     return;
@@ -665,6 +665,8 @@ async function verifyContractEventIndexed(txHash) {
   }
   let body = await probe.json().catch(() => null);
   if (!body?.contract) {
+    // With --http the server runs in contract mode, so the indexed block is mandatory.
+    if (useHttp) throw new Error('/api/transparencia no devolvió el bloque contract (indexador)');
     console.log('indexador no disponible en esta rama — se omite');
     return;
   }
@@ -672,11 +674,11 @@ async function verifyContractEventIndexed(txHash) {
   while (Date.now() <= deadline) {
     const list = body?.contract?.redemptions || [];
     if (list.some((item) => item?.txHash === txHash)) {
-      console.log(`Canje indexado en /api/transparency contract.redemptions: ${txHash}`);
+      console.log(`Canje indexado en /api/transparencia contract.redemptions: ${txHash}`);
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 3_000));
-    const res = await fetch(`${apiBase}/api/transparency`);
+    const res = await fetch(`${apiBase}/api/transparencia`);
     body = await res.json().catch(() => null);
   }
   throw new Error(`contract.redemptions no mostró ${txHash} en 90s`);

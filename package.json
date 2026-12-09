@@ -9,6 +9,7 @@
   "scripts": {
     "setup": "node scripts/setup-testnet.js",
     "e2e": "node scripts/e2e-testnet.js",
+    "e2e:contract": "node scripts/e2e-testnet.js --contract --http",
     "dev:server": "node --watch server/index.js",
     "build": "npm --prefix web ci && npm --prefix web run build",
     "start": "node server/index.js",
