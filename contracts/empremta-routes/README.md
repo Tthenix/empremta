@@ -63,6 +63,38 @@ stellar contract invoke --id <CONTRACT_ID> --source <admin> --network testnet --
   add_merchant --id malvinas-mza --merchant <MERCHANT_1>
 ```
 
+The repo also ships a Node deploy/admin path that wraps all of this:
+`scripts/soroban-deploy.js` (`npm run soroban:deploy`, idempotent — SACs, wasm
+upload, deterministic deploy, initial routes, merchant enablement) and
+`scripts/soroban-admin.js` (`npm run soroban:admin -- <cmd>`), documented in
+[../../scripts/README.md](../../scripts/README.md).
+
+## Admin operations
+
+All functions listed below except `redeem` and the reads require the stored
+`admin`'s authorization. Day-to-day operation goes through
+[`../../scripts/soroban-admin.js`](../../scripts/soroban-admin.js):
+
+```sh
+npm run soroban:admin -- show malvinas-mza              # read-only: route + config
+npm run soroban:admin -- set-beneficiary malvinas-mza <G...> [--successor <G...>|--no-successor]
+npm run soroban:admin -- activate-successor malvinas-mza
+npm run soroban:admin -- add-merchant malvinas-mza <G...>
+npm run soroban:admin -- remove-merchant malvinas-mza <G...>
+npm run soroban:admin -- update-route malvinas-mza --bps 500 --cost 30 --active true
+npm run soroban:admin -- set-platform <G...> 200
+npm run soroban:admin -- set-max-paid 40
+npm run soroban:admin -- set-admin <G...>
+```
+
+The CLI signs with `ISSUER_SECRET` (testnet admin) and resolves the network via
+`server/network.js` — mainnet additionally requires `CONFIRM_MAINNET=yes-i-know`.
+With `--xdr-out` it builds, simulates and assembles the transaction and prints
+the XDR **unsigned**, for the partners' mainnet multisig to sign externally
+(e.g. Stellar Laboratory). The full mainnet procedure — multisig handover,
+trustlines, verification and rollback — is in
+[../../doc/stellar/MAINNET-RUNBOOK.md](../../doc/stellar/MAINNET-RUNBOOK.md).
+
 ## Functions
 
 Constructor: `__constructor(admin, usdc, huella, platform, platform_bps,

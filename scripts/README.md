@@ -14,6 +14,8 @@ Herramientas de línea de comandos para configurar, probar, operar y verificar E
 | [`verify-qr.js`](verify-qr.js) | `node scripts/verify-qr.js` | Decodifica los PNG generados en `dist/qr/` con `jsQR` y verifica que coincidan exactamente con las URLs y códigos HMAC esperados. |
 | [`soroban-deploy.js`](soroban-deploy.js) | `npm run soroban:deploy` | Despliega en Soroban los SAC de HUELLA/USDC y el contrato `empremta-routes` con sal determinística, crea las rutas iniciales y habilita los comercios. Idempotente; escribe `data/soroban-<network>.json` (no versionado). |
 | [`soroban-admin.js`](soroban-admin.js) | `npm run soroban:admin -- <cmd> [args]` | Administra el contrato: `show`, `set-beneficiary`, `activate-successor`, `add-merchant`, `remove-merchant`, `update-route`, `set-platform`, `set-max-paid`, `set-admin`. Firma con `ISSUER_SECRET`; con `--xdr-out` imprime el XDR sin firmar para la multifirma de mainnet. |
+| [`redeem-contract-smoke.js`](redeem-contract-smoke.js) | `node scripts/redeem-contract-smoke.js` | Smoke HTTP del canje por contrato en **testnet**: levanta el server con `REDEEM_MODE=contract`, hace onboarding + 3 visitas + canje firmado con el mismo código del navegador y verifica los deltas on-chain, el re-submit y la ref repetida. |
+| `e2e-testnet.js --contract` *(en construcción por otro agente)* | `npm run e2e:contract` | E2E del canje por contrato contra **testnet** (onboarding, 3 visitas, canje `redeem`, saldos, evento indexado, revocación y canje rechazado). **Nunca correr contra mainnet ni producción.** |
 
 ## Guard de red (`server/network.js`)
 
