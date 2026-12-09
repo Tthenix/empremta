@@ -140,7 +140,7 @@ The cash register polls every 3 s and matches by `ref`.
 { "source": "db-fallback", "reason": "No se pudo leer la red Stellar en este momento" }
 ```
 
-The existing top-level fields always come from the application database and now include both direct USDC payments (`tipo: "pago"`) and merchant-funded redemptions (`tipo: "canje"`, concept `Aporte del comercio por canje`). `onChain` is read from the public ledger: incoming `payment` operations to `centroPub` in the configured USDC asset, summed with integer stroops server-side and cached briefly to respect Horizon rate limits.
+The existing top-level fields always come from the application database and now include both direct USDC payments (`tipo: "pago"`) and merchant-funded redemptions (`tipo: "canje"`, concept `Aporte del comercio por canje`). `onChain` is read from the public ledger: all USDC that reached `centroPub` per Horizon — classic `payment` operations plus contract SAC transfers reported inside `invoke_host_function` records' `asset_balance_changes` (one `lista` entry per `transfer` whose `to` is `centroPub` in the configured USDC asset) — summed with integer stroops server-side and cached briefly to respect Horizon rate limits.
 
 `revocaciones` is optional and additive. It contains currently suspended HUELLA trustlines whose latest issuer flag operation on Horizon clears `authorized`; restored accounts disappear after their restore operation becomes the latest one.
 
@@ -170,7 +170,7 @@ When `redeemMode` is `"contract"` (and `routesContractId` is set) the response h
 - `source` is `"contract-events"` while the indexer is polling the RPC fine, or `"db-fallback"` when the RPC is unreachable — the block still answers from the indexed table.
 - In classic mode the `contract` key is absent entirely.
 
-**What each number means (no double counting):** `onChain.totalRecibido` and `onChain.lista` count *all* incoming USDC payments to `centroPub` seen by Horizon — contract redemptions appear there too because the contract's USDC move is a SAC transfer that Horizon reports as a `payment`. `contract.redemptions[].contributionUsdc` is the same money broken down by `redeem` event; **do not add the contract block totals to `onChain`** — they are two views of overlapping data.
+**What each number means (no double counting):** `onChain.totalRecibido` and `onChain.lista` count *all* USDC that reached `centroPub` per Horizon — classic `payment` operations plus the contract's SAC transfers, which Horizon reports inside `invoke_host_function` records' `asset_balance_changes` (the platform-fee transfer never counts: its `to` is not `centroPub`). The `contract` block is the per-route/per-redemption breakdown of the contract part of that same money; **do not add the contract block totals to `onChain`** — they are two views of overlapping data.
 
 ## POST /api/demo/fund
 Req `{ "publicKey" }` → `{ "txHash": "...", "amount": "5" }` (403 `DEMO_DISABLED`, 409 `ALREADY_FUNDED`)
