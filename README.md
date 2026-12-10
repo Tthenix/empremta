@@ -167,6 +167,8 @@ npm run e2e -- --http  # mismo flujo completo a través de la API HTTP
 
 El e2e imprime hashes reales de: onboarding patrocinado, 3 visitas, fondeo demo, pago atómico con fee-bump y revocación/restauración de HUELLA. Mirá [doc/producto/PROGRESS.md](doc/producto/PROGRESS.md) para los links ya ejecutados.
 
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) corre en cada push y PR los tests de Node (`npm test`), lint y build del frontend, y los tests y el build wasm del contrato. No toca ninguna red: el e2e contra testnet sigue siendo manual.
+
 > **No correr el e2e contra producción:** crea visitantes, hace pagos de prueba y gasta USDC de la tesorería, y todo eso queda en `/transparencia`.
 
 ## Control del asset HUELLA
