@@ -19,8 +19,8 @@ jobs:
       TREASURY_PUB: GB5MNFHA2Y25NZPZXZVKYUDMENM5GYW6PMQPOSESHXEIXSKTVAB2ZGOO
       USDC_ISSUER_MOCK_PUB: GCN4MG3K7ER26GRCOJNLVQKXGWTJUTQCBWLF5DP2JMC54J6LAEX3C5EB
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -40,7 +40,7 @@ jobs:
       # soroban-sdk 30 checks the CLI version at build time; stellar-cli is not installed here.
       STELLAR_CLI_VERSION: 30.0.1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32v1-none
