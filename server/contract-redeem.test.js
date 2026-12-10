@@ -62,7 +62,7 @@ test('errores del contrato 1..10 mapean a AppError en español', () => {
   }
   // Códigos admin/no esperados en el canje → CONTRACT_ERROR genérico.
   for (const code of [1, 2, 3, 8, 10]) {
-    const err = simulationErrorToAppError(`Error(Contract, #${code})`, IDS);
+    const err = simulationErrorToAppError(`contract:${CONTRACT_ID}, topics:[error, Error(Contract, #${code})]`, IDS);
     assert.equal(err.code, 'CONTRACT_ERROR', `código ${code}`);
     assert.equal(err.status, 502);
   }
@@ -87,6 +87,14 @@ test('SAC BalanceDeauthorizedError (#11) escalado sin id de contrato: ACCOUNT_RE
   assert.equal(err.code, 'ACCOUNT_REVOKED');
   assert.equal(err.status, 403);
   assert.equal(err.message, 'Esta cuenta fue suspendida por el Centro de Veteranos');
+});
+
+test('SAC BalanceError (#10) escalado sin id de contrato: saldo insuficiente neutral', () => {
+  // NoSuccessor=10 solo sale de activate_successor (admin), nunca de redeem.
+  const err = simulationErrorToAppError('HostError: Error(Contract, #10)', IDS);
+  assert.equal(err.code, 'INSUFFICIENT_BALANCE');
+  assert.equal(err.status, 400);
+  assert.equal(err.message, 'No hay saldo suficiente para completar el canje');
 });
 
 test('fallo del SAC de HUELLA: saldo insuficiente → INSUFFICIENT_BALANCE', () => {

@@ -129,13 +129,14 @@ export function simulationErrorToAppError(text, ids = {}) {
     attributed.push({ code: Number(codeMatch[1]), contractId });
   }
 
-  // Un error emitido por nuestro contrato, o sin contrato atribuido y con
-  // código 1..10, se mapea con la tabla del contrato de rutas. El código 11
-  // no es nuestro: es BalanceDeauthorizedError del SAC y a veces escala sin
-  // id ("HostError: Error(Contract, #11)").
+  // Un error emitido por nuestro contrato, o sin contrato atribuido, se mapea
+  // con la tabla del contrato de rutas, salvo dos códigos del SAC que a veces
+  // escalan sin id: 10 (BalanceError; nuestro NoSuccessor=10 solo sale de
+  // activate_successor, nunca de redeem) y 11 (BalanceDeauthorizedError).
   const unattributed = attributed.find((e) => e.contractId === null);
+  const sacOnlyCodes = [10, 11];
   const own = attributed.find((e) => e.contractId === ids.routesContractId)
-    || (unattributed?.code === 11 ? null : unattributed);
+    || (sacOnlyCodes.includes(unattributed?.code) ? null : unattributed);
   if (own) return contractCodeToAppError(own.code);
 
   // Fallos del SAC de HUELLA (burn) o de USDC: trustline revocada o saldo.
@@ -154,6 +155,10 @@ export function simulationErrorToAppError(text, ids = {}) {
 
   if (unattributed?.code === 11) {
     return new AppError('ACCOUNT_REVOKED', 'Esta cuenta fue suspendida por el Centro de Veteranos', 403);
+  }
+  // Sin id no se sabe si faltó HUELLA del visitante o USDC del comercio.
+  if (unattributed?.code === 10) {
+    return new AppError('INSUFFICIENT_BALANCE', 'No hay saldo suficiente para completar el canje', 400);
   }
 
   // Sin atribución por id: heurística por texto del error del host.
