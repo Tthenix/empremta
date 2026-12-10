@@ -168,7 +168,9 @@ export function simulationErrorToAppError(text, ids = {}) {
   if (/insufficient|balance/i.test(message)) {
     return new AppError('MERCHANT_NO_FUNDS', 'El comercio no tiene saldo para el aporte', 400);
   }
-  return new AppError('CONTRACT_ERROR', `El contrato rechazó el canje: ${message}`, 502);
+  // El diagnóstico crudo del RPC (ids de contrato, event log) queda solo en el log del servidor.
+  console.error('[routesContract] unmapped contract error:', message);
+  return new AppError('CONTRACT_ERROR', 'El contrato rechazó el canje. Probá de nuevo en unos minutos.', 502);
 }
 
 function contractCodeToAppError(code) {

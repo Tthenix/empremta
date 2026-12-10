@@ -68,6 +68,15 @@ test('errores del contrato 1..10 mapean a AppError en español', () => {
   }
 });
 
+test('error desconocido: mensaje genérico sin el diagnóstico crudo del RPC', () => {
+  const raw = `HostError: Error(WasmVm, InvalidAction) contract:${CONTRACT_ID} event log: secret-looking diagnostics`;
+  const err = simulationErrorToAppError(raw, IDS);
+  assert.equal(err.code, 'CONTRACT_ERROR');
+  assert.equal(err.status, 502);
+  assert.equal(err.message, 'El contrato rechazó el canje. Probá de nuevo en unos minutos.');
+  assert.ok(!err.message.includes(CONTRACT_ID));
+});
+
 test('error sin contrato atribuido se mapea como del contrato de rutas', () => {
   const err = simulationErrorToAppError('host error: Error(Contract, #9)', IDS);
   assert.equal(err.code, 'ALREADY_PAID');
