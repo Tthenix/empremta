@@ -793,50 +793,177 @@ fn redeem_emits_event() {
     );
 }
 
-// §3.7: after set_admin the old admin can no longer administrate; the new one
-// can.
-#[test]
-fn set_admin_transfers_administration() {
-    let env = Env::default();
-    let (client, ctx) = setup(&env);
-
-    let new_admin = Address::generate(&env);
-    client.set_admin(&new_admin);
-    assert_eq!(client.get_config().admin, new_admin);
-
-    let max_paid_arg: SdkVec<Val> = (500_000_000_i128,).into_val(&env);
-
-    // The old admin's signature no longer satisfies the admin check.
-    assert!(client
+/// Calls `set_max_paid(500 USDC)` signed only by `signer`; `true` on success.
+fn try_set_max_paid_as(
+    env: &Env,
+    client: &EmpremtaRoutesClient,
+    ctx: &Ctx,
+    signer: &Address,
+) -> bool {
+    let args: SdkVec<Val> = (500_000_000_i128,).into_val(env);
+    client
         .mock_auths(&[MockAuth {
-            address: &ctx.admin,
+            address: signer,
             invoke: &MockAuthInvoke {
                 contract: &ctx.contract_id,
                 fn_name: "set_max_paid",
-                args: max_paid_arg.clone(),
+                args,
                 sub_invokes: &[],
             },
         }])
         .try_set_max_paid(&500_000_000)
-        .is_err());
+        == Ok(Ok(()))
+}
+
+/// Calls `accept_admin()` signed only by `signer`.
+fn accept_admin_as(env: &Env, client: &EmpremtaRoutesClient, ctx: &Ctx, signer: &Address) -> bool {
+    let args: SdkVec<Val> = SdkVec::new(env);
+    client
+        .mock_auths(&[MockAuth {
+            address: signer,
+            invoke: &MockAuthInvoke {
+                contract: &ctx.contract_id,
+                fn_name: "accept_admin",
+                args,
+                sub_invokes: &[],
+            },
+        }])
+        .try_accept_admin()
+        == Ok(Ok(()))
+}
+
+// Two-step admin transfer: propose + accept hands administration over; the old
+// admin loses its rights and the new one gains them.
+#[test]
+fn propose_and_accept_admin_transfers_administration() {
+    let env = Env::default();
+    let (client, ctx) = setup(&env);
+
+    let new_admin = Address::generate(&env);
+    assert_eq!(client.get_pending_admin(), None);
+
+    client.propose_admin(&new_admin);
+    // Proposing alone does not change the admin.
+    assert_eq!(client.get_config().admin, ctx.admin);
+    assert_eq!(client.get_pending_admin(), Some(new_admin.clone()));
+
+    assert!(accept_admin_as(&env, &client, &ctx, &new_admin));
+    assert_eq!(client.get_config().admin, new_admin);
+    assert_eq!(client.get_pending_admin(), None);
+
+    // The old admin's signature no longer satisfies the admin check.
+    assert!(!try_set_max_paid_as(&env, &client, &ctx, &ctx.admin));
     assert_eq!(client.get_config().max_paid, MAX_PAID);
 
     // The new admin's does.
-    assert_eq!(
-        client
-            .mock_auths(&[MockAuth {
-                address: &new_admin,
-                invoke: &MockAuthInvoke {
-                    contract: &ctx.contract_id,
-                    fn_name: "set_max_paid",
-                    args: max_paid_arg,
-                    sub_invokes: &[],
-                },
-            }])
-            .try_set_max_paid(&500_000_000),
-        Ok(Ok(()))
-    );
+    assert!(try_set_max_paid_as(&env, &client, &ctx, &new_admin));
     assert_eq!(client.get_config().max_paid, 500_000_000);
+}
+
+// accept_admin without a pending proposal fails with NoPendingAdmin.
+#[test]
+fn accept_admin_without_pending_fails() {
+    let env = Env::default();
+    let (client, ctx) = setup(&env);
+
+    assert_eq!(client.try_accept_admin(), Err(Ok(Error::NoPendingAdmin)));
+    assert_eq!(client.get_config().admin, ctx.admin);
+}
+
+// accept_admin requires the pending admin's own authorization: neither the
+// current admin nor a third party can complete the transfer.
+#[test]
+fn accept_admin_requires_pending_admin_auth() {
+    let env = Env::default();
+    let (client, ctx) = setup(&env);
+
+    let new_admin = Address::generate(&env);
+    let intruder = Address::generate(&env);
+    client.propose_admin(&new_admin);
+
+    assert!(!accept_admin_as(&env, &client, &ctx, &ctx.admin));
+    assert!(!accept_admin_as(&env, &client, &ctx, &intruder));
+    assert_eq!(client.get_config().admin, ctx.admin);
+    assert_eq!(client.get_pending_admin(), Some(new_admin.clone()));
+
+    // No mocked auth at all also fails.
+    env.set_auths(&[]);
+    assert!(client.try_accept_admin().is_err());
+    assert_eq!(client.get_config().admin, ctx.admin);
+}
+
+// Proposing again overwrites the pending admin; only the latest proposal can
+// accept.
+#[test]
+fn propose_admin_overwrites_pending() {
+    let env = Env::default();
+    let (client, ctx) = setup(&env);
+
+    let first = Address::generate(&env);
+    let second = Address::generate(&env);
+    client.propose_admin(&first);
+    client.propose_admin(&second);
+    assert_eq!(client.get_pending_admin(), Some(second.clone()));
+
+    assert!(!accept_admin_as(&env, &client, &ctx, &first));
+    assert_eq!(client.get_config().admin, ctx.admin);
+
+    assert!(accept_admin_as(&env, &client, &ctx, &second));
+    assert_eq!(client.get_config().admin, second);
+}
+
+// Only the current admin can propose a new admin.
+#[test]
+fn propose_admin_requires_admin_auth() {
+    let env = Env::default();
+    let (client, ctx) = setup(&env);
+
+    let intruder = Address::generate(&env);
+    let args: SdkVec<Val> = (intruder.clone(),).into_val(&env);
+    let result = client
+        .mock_auths(&[MockAuth {
+            address: &intruder,
+            invoke: &MockAuthInvoke {
+                contract: &ctx.contract_id,
+                fn_name: "propose_admin",
+                args,
+                sub_invokes: &[],
+            },
+        }])
+        .try_propose_admin(&intruder);
+    assert!(result.is_err());
+    assert_eq!(client.get_pending_admin(), None);
+}
+
+// propose_admin emits ("admin_proposed") {admin}; accept_admin emits
+// ("admin_set") {admin}.
+#[test]
+fn admin_transfer_emits_events() {
+    let env = Env::default();
+    let (client, ctx) = setup(&env);
+    let new_admin = Address::generate(&env);
+    let expect = |v: Val| soroban_sdk::xdr::ScVal::try_from_val(&env, &v).unwrap();
+
+    let check = |name: &str| {
+        let events = env.events().all().filter_by_contract(&ctx.contract_id);
+        let last = events.events().last().unwrap().clone();
+        let soroban_sdk::xdr::ContractEventBody::V0(body) = &last.body;
+        assert_eq!(body.topics.len(), 1);
+        assert_eq!(
+            body.topics[0],
+            expect(Symbol::new(&env, name).into_val(&env))
+        );
+        let data: Map<Symbol, Val> =
+            Map::try_from_val(&env, &Val::try_from_val(&env, &body.data).unwrap()).unwrap();
+        let admin =
+            Address::try_from_val(&env, &data.get(Symbol::new(&env, "admin")).unwrap()).unwrap();
+        assert_eq!(admin, new_admin);
+    };
+
+    client.propose_admin(&new_admin);
+    check("admin_proposed");
+    client.accept_admin();
+    check("admin_set");
 }
 
 // Supporting the other admin mutations: caps and events.

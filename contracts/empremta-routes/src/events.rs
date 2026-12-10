@@ -83,7 +83,14 @@ pub struct MaxPaidSet {
     pub max_paid: i128,
 }
 
-/// Emitted by `set_admin`. Topics: ("admin_set").
+/// Emitted by `propose_admin`. Topics: ("admin_proposed").
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AdminProposed {
+    pub admin: Address,
+}
+
+/// Emitted by `accept_admin` with the new admin. Topics: ("admin_set").
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AdminSet {
