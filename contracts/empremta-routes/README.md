@@ -63,12 +63,46 @@ stellar contract invoke --id <CONTRACT_ID> --source <admin> --network testnet --
   add_merchant --id malvinas-mza --merchant <MERCHANT_1>
 ```
 
+The repo also ships a Node deploy/admin path that wraps all of this:
+`scripts/soroban-deploy.js` (`npm run soroban:deploy`, idempotent — SACs, wasm
+upload, deterministic deploy, initial routes, merchant enablement) and
+`scripts/soroban-admin.js` (`npm run soroban:admin -- <cmd>`), documented in
+[../../scripts/README.md](../../scripts/README.md).
+
+## Admin operations
+
+All functions listed below except `redeem` and the reads require the stored
+`admin`'s authorization. Day-to-day operation goes through
+[`../../scripts/soroban-admin.js`](../../scripts/soroban-admin.js):
+
+```sh
+npm run soroban:admin -- show malvinas-mza              # read-only: route + config
+npm run soroban:admin -- set-beneficiary malvinas-mza <G...> [--successor <G...>|--no-successor]
+npm run soroban:admin -- activate-successor malvinas-mza
+npm run soroban:admin -- add-merchant malvinas-mza <G...>
+npm run soroban:admin -- remove-merchant malvinas-mza <G...>
+npm run soroban:admin -- update-route malvinas-mza --bps 500 --cost 30 --active true
+npm run soroban:admin -- set-platform <G...> 200
+npm run soroban:admin -- set-max-paid 40
+npm run soroban:admin -- propose-admin <G...>      # step 1 (current admin signs)
+npm run soroban:admin -- accept-admin --xdr-out    # step 2 (pending admin signs)
+```
+
+The CLI signs with `ISSUER_SECRET` (testnet admin) and resolves the network via
+`server/network.js` — mainnet additionally requires `CONFIRM_MAINNET=yes-i-know`.
+With `--xdr-out` it builds, simulates and assembles the transaction and prints
+the XDR **unsigned**, for the partners' mainnet multisig to sign externally
+(e.g. Stellar Laboratory). The full mainnet procedure — multisig handover,
+trustlines, verification and rollback — is in
+[../../doc/stellar/MAINNET-RUNBOOK.md](../../doc/stellar/MAINNET-RUNBOOK.md).
+
 ## Functions
 
 Constructor: `__constructor(admin, usdc, huella, platform, platform_bps,
 max_paid)` — validates `platform_bps <= 500` and `max_paid > 0`.
 
-Admin (all call `admin.require_auth()`):
+Admin (all call `admin.require_auth()`, except `accept_admin`, which requires
+the pending admin's auth):
 
 | Function | Notes |
 |---|---|
@@ -79,7 +113,8 @@ Admin (all call `admin.require_auth()`):
 | `add_merchant(id, merchant)` / `remove_merchant(id, merchant)` | requires the route to exist (`RouteNotFound`) |
 | `set_platform(platform, platform_bps)` | `platform_bps <= 500` |
 | `set_max_paid(max_paid)` | `max_paid > 0` |
-| `set_admin(new_admin)` | hands administration to e.g. the partners' multisig |
+| `propose_admin(new_admin)` | step 1 of the admin transfer (e.g. to the partners' multisig): stores `new_admin` as pending; proposing again overwrites it. The admin does not change yet |
+| `accept_admin()` | step 2: requires the **pending** admin's auth; makes it the admin and clears the proposal. `NoPendingAdmin` if nothing was proposed |
 | `upgrade(wasm_hash)` | replaces the contract code after a new wasm is uploaded |
 
 `redeem(id, visitor, merchant, paid, reference)` — requires auth from **both**
@@ -87,13 +122,18 @@ Admin (all call `admin.require_auth()`):
 step order.
 
 Reads: `get_route(id) -> Option<Route>`, `get_config() -> Config`,
-`is_merchant(id, merchant) -> bool`.
+`is_merchant(id, merchant) -> bool`, `get_pending_admin() -> Option<Address>`.
+
+The admin transfer is two-step so that a typo or an address nobody can sign
+for never locks the contract (including `upgrade`): until the proposed address
+signs `accept_admin`, the current admin stays in charge and can re-propose.
 
 ### Errors (stable discriminants, mapped by the backend)
 
 1 `AlreadyInitialized` · 2 `NotAuthorized` · 3 `RouteExists` ·
 4 `RouteNotFound` · 5 `RouteInactive` · 6 `MerchantNotAllowed` ·
-7 `InvalidAmount` · 8 `InvalidBps` · 9 `DuplicateRef` · 10 `NoSuccessor`
+7 `InvalidAmount` · 8 `InvalidBps` · 9 `DuplicateRef` · 10 `NoSuccessor` ·
+11 `NoPendingAdmin`
 
 ## Events
 
@@ -112,7 +152,8 @@ are omitted from the map.
 | `merchant_removed` | `("merchant_removed", route_id, merchant)` | `{}` |
 | `platform_set` | `("platform_set")` | `{platform: Address, platform_bps: u32}` |
 | `max_paid_set` | `("max_paid_set")` | `{max_paid: i128}` |
-| `admin_set` | `("admin_set")` | `{admin: Address}` — the new admin |
+| `admin_proposed` | `("admin_proposed")` | `{admin: Address}` — the proposed (pending) admin |
+| `admin_set` | `("admin_set")` | `{admin: Address}` — the new admin, emitted by `accept_admin` |
 | `redeem` | `("redeem", route_id)` | `{visitor, merchant, paid, contribution, fee, beneficiary, reference: BytesN<8>}` |
 
 The transparency indexer only needs the `redeem` events for totals plus the
@@ -123,6 +164,7 @@ The transparency indexer only needs the `redeem` events for totals plus the
 | Key | Storage | Contents |
 |---|---|---|
 | `Admin`, `Usdc`, `Huella`, `Platform`, `PlatformBps`, `MaxPaid` | instance | contract config |
+| `PendingAdmin` | instance | address proposed by `propose_admin`, removed by `accept_admin` |
 | `Route(String)` | persistent | `Route` struct |
 | `Merchant(String, Address)` | persistent | `true` while the merchant is enabled |
 | `Ref(Address, BytesN<8>)` | temporary | used (merchant, reference) pair |

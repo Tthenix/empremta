@@ -9,12 +9,20 @@
   "scripts": {
     "setup": "node scripts/setup-testnet.js",
     "e2e": "node scripts/e2e-testnet.js",
+    "e2e:contract": "node scripts/e2e-testnet.js --contract --http",
     "dev:server": "node --watch server/index.js",
     "build": "npm --prefix web ci && npm --prefix web run build",
     "start": "node server/index.js",
     "qr": "node scripts/generate-qr.js",
     "revocar": "node scripts/revocar-huellas.js",
-    "home-domain": "node scripts/set-home-domain.js"
+    "home-domain": "node scripts/set-home-domain.js",
+    "contract:test": "cargo test --manifest-path contracts/empremta-routes/Cargo.toml",
+    "contract:build": "cargo build --manifest-path contracts/empremta-routes/Cargo.toml --target wasm32v1-none --release",
+    "soroban:deploy": "node scripts/soroban-deploy.js",
+    "soroban:admin": "node scripts/soroban-admin.js",
+    "soroban:rehearsal": "node scripts/soroban-admin-rehearsal.js",
+    "test:network": "node --test server/network.test.js",
+    "test": "node --test server/*.test.js scripts/*.test.js web/src/lib/*.test.js"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0",

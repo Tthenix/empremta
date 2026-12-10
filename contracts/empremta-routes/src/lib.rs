@@ -43,6 +43,7 @@ pub enum Error {
     InvalidBps = 8,
     DuplicateRef = 9,
     NoSuccessor = 10,
+    NoPendingAdmin = 11,
 }
 
 /// A memory route: who receives the contribution and how much HUELLA a
@@ -84,6 +85,7 @@ pub struct Config {
 #[derive(Clone)]
 pub enum DataKey {
     Admin,                     // instance
+    PendingAdmin,              // instance: Address proposed by propose_admin
     Usdc,                      // instance: Address of the USDC SAC
     Huella,                    // instance: Address of the HUELLA SAC
     Platform,                  // instance: Address that collects the fee
@@ -289,13 +291,34 @@ impl EmpremtaRoutes {
         Ok(())
     }
 
-    /// Admin: transfers administration (e.g. to the partners' multisig)
-    /// (PRD §3.3).
-    pub fn set_admin(env: Env, new_admin: Address) {
+    /// Admin: proposes a new admin (e.g. the partners' multisig). The transfer
+    /// only takes effect when the proposed address calls `accept_admin`, so a
+    /// typo or an unsignable address can never lock the contract. Proposing
+    /// again overwrites the pending proposal (PRD §3.3).
+    pub fn propose_admin(env: Env, new_admin: Address) {
         Self::require_admin(&env);
-        env.storage().instance().set(&DataKey::Admin, &new_admin);
+        env.storage()
+            .instance()
+            .set(&DataKey::PendingAdmin, &new_admin);
         env.events()
-            .publish_event(&events::AdminSet { admin: new_admin });
+            .publish_event(&events::AdminProposed { admin: new_admin });
+    }
+
+    /// Pending admin: completes the two-step transfer started by
+    /// `propose_admin`. Requires the pending admin's authorization; fails with
+    /// `NoPendingAdmin` if there is no proposal (PRD §3.3).
+    pub fn accept_admin(env: Env) -> Result<(), Error> {
+        let instance = env.storage().instance();
+        let pending: Address = instance
+            .get(&DataKey::PendingAdmin)
+            .ok_or(Error::NoPendingAdmin)?;
+        pending.require_auth();
+        instance.set(&DataKey::Admin, &pending);
+        instance.remove(&DataKey::PendingAdmin);
+        instance.extend_ttl(ENTRY_TTL_LEDGERS, ENTRY_TTL_LEDGERS);
+        env.events()
+            .publish_event(&events::AdminSet { admin: pending });
+        Ok(())
     }
 
     /// Redemption. Burns `huella_cost` HUELLA from the visitor and splits the
@@ -400,6 +423,11 @@ impl EmpremtaRoutes {
     }
 
     /// Read: whether the merchant is enabled on the route (PRD §3.3).
+    /// Read: the address proposed by `propose_admin` and not yet accepted.
+    pub fn get_pending_admin(env: Env) -> Option<Address> {
+        env.storage().instance().get(&DataKey::PendingAdmin)
+    }
+
     pub fn is_merchant(env: Env, id: String, merchant: Address) -> bool {
         env.storage()
             .persistent()

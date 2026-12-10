@@ -6,11 +6,13 @@ import rateLimit from 'express-rate-limit';
 import { StrKey } from '@stellar/stellar-sdk';
 import { config } from './config.js';
 import { getMerchant, getStop, merchantListItem, merchants, stopDetail, stopListItem, stops } from './content.js';
-import { getDemoFund, getVisitor, listMerchantPayments, listMerchantRedemptions, listPayments, listRedemptions, recordVisitor } from './db.js';
+import { db, getDemoFund, getVisitor, listMerchantPayments, listMerchantRedemptions, listPayments, listRedemptions, recordVisitor } from './db.js';
+import { buildContractTransparency } from './eventIndexer.js';
 import { AppError, invalidInput } from './errors.js';
 import { decimalToStroopsUnchecked, fmtStroops } from './money.js';
 import { buildMerchantPayment, fundDemoOnce, submitMerchantPayment } from './payments.js';
 import { buildMerchantRedemption, submitMerchantRedemption } from './redemptions.js';
+import { getContractPlatformBps } from './routesContract.js';
 import { assetBalance, buildOnboarding, getAccountBalances, HUELLA, submitOnboarding, USDC } from './stellar.js';
 import { buildStellarToml } from './stellarToml.js';
 import { getCentroOnChain, getHuellaRevocations } from './transparency.js';
@@ -94,9 +96,10 @@ app.get('/.well-known/stellar.toml', (req, res) => {
   res.send(buildStellarToml());
 });
 
-app.get('/api/config', (req, res) => {
+app.get('/api/config', asyncRoute(async (req, res) => {
   res.json({
-    network: 'testnet',
+    network: config.network,
+    networkPassphrase: config.networkPassphrase,
     usdcMode: config.usdcMode,
     usdcLabel: config.usdcMode === 'mock' ? 'USDC (prueba)' : 'USDC',
     usdcAsset: { code: USDC.code, issuer: USDC.issuer },
@@ -110,12 +113,16 @@ app.get('/api/config', (req, res) => {
     aportePct: config.aportePct,
     descuentoMaxArs: config.descuentoMaxArs,
     maxTicketArs: config.maxTicketArs,
-    explorerTxUrl: 'https://stellar.expert/explorer/testnet/tx/',
-    explorerAccountUrl: 'https://stellar.expert/explorer/testnet/account/',
+    redeemMode: config.redeemMode,
+    routesContractId: config.routesContractId,
+    routeId: config.routeId,
+    platformBps: await getContractPlatformBps(),
+    explorerTxUrl: `${config.explorerBase}/tx/`,
+    explorerAccountUrl: `${config.explorerBase}/account/`,
     centroLabel: 'Centro de Veteranos (cuenta de demostración)',
     centroPub: config.centroPub
   });
-});
+}));
 
 app.get('/api/stops', (req, res) => {
   res.json(stops.map(stopListItem));
@@ -199,8 +206,8 @@ app.post('/api/redeem/build', asyncRoute(async (req, res) => {
 }));
 
 app.post('/api/redeem/submit', asyncRoute(async (req, res) => {
-  const { signedXdr } = req.body || {};
-  const result = await submitMerchantRedemption(signedXdr);
+  // Clásico: { signedXdr }; contrato (REDEEM_MODE=contract): { signedAuthEntry }.
+  const result = await submitMerchantRedemption(req.body);
   res.json(result);
 }));
 
@@ -269,7 +276,13 @@ app.get('/api/transparencia', asyncRoute(async (req, res) => {
     group.pagos += 1;
     if (row.tipo === 'canje') group.canjes += 1;
   }
+  // Bloque aditivo en modo contrato (PRD §5.4): agregados de los eventos
+  // indexados en contract_events. En modo clásico la clave no existe.
+  const contract = config.redeemMode === 'contract' && config.routesContractId
+    ? buildContractTransparency(db, { merchants })
+    : null;
   res.json({
+    ...(contract ? { contract } : {}),
     totalCentro: fmtStroops(total),
     pagos: rows.length,
     porComercio: [...byMerchant.values()].map((group) => ({
@@ -295,6 +308,12 @@ app.get('/api/transparencia', asyncRoute(async (req, res) => {
 }));
 
 app.post('/api/demo/fund', asyncRoute(async (req, res) => {
+  // En mainnet el endpoint de demo no existe (DEMO_MODE=false queda forzado
+  // por config; el 404 lo deja explícito para el frontend).
+  if (config.network === 'mainnet') {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'El modo demo no existe en la red principal' } });
+    return;
+  }
   const { publicKey } = req.body || {};
   requirePublicKey(publicKey);
   const result = await fundDemoOnce(publicKey);

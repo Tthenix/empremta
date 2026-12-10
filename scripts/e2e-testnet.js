@@ -1,32 +1,59 @@
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { readFileSync } from 'node:fs';
+import { Asset, Keypair, Operation, TransactionBuilder, rpc } from '@stellar/stellar-sdk';
 import { config } from '../server/config.js';
 import { getMerchant, stops } from '../server/content.js';
 import { recordVisitor } from '../server/db.js';
 import { decimalToStroopsUnchecked } from '../server/money.js';
 import { buildMerchantPayment, fundDemoOnce, submitMerchantPayment } from '../server/payments.js';
 import { buildMerchantRedemption, submitMerchantRedemption } from '../server/redemptions.js';
+import { contractSplit, simulationErrorToAppError } from '../server/routesContract.js';
+import {
+  SOROBAN_TX_FEE,
+  addressScVal,
+  bytesScVal,
+  createRpcServer,
+  i128ScVal,
+  routeIdScVal,
+  simulateRead
+} from '../server/soroban.js';
 import {
   assetBalance,
   buildOnboarding,
   getAccountBalances,
   HUELLA,
   server,
+  splitRedemption,
   submitOnboarding,
   USDC
 } from '../server/stellar.js';
 import { registerVisit, stopCode } from '../server/visits.js';
+import { decimalToStroops, inspectRedeemAuthEntry, signRedeemAuthEntry } from '../web/src/lib/authEntry.js';
 
 const EXPLORER_TX = 'https://stellar.expert/explorer/testnet/tx/';
 const EXPLORER_ACCOUNT = 'https://stellar.expert/explorer/testnet/account/';
 const useHttp = process.argv.includes('--http');
-const apiPort = Number(process.env.E2E_API_PORT || 3100);
+const useContract = process.argv.includes('--contract');
+const viaHttp = useHttp || useContract;
+const apiPort = Number(process.env.E2E_API_PORT || (useContract ? 3300 : 3100));
 const apiBase = process.env.E2E_API_URL || `http://localhost:${apiPort}`;
 let serverProcess = null;
 
+function loadTestnetRoutesContractId() {
+  if (config.network !== 'testnet') {
+    throw new Error(`--contract se niega a correr: config.network es "${config.network}" (se exige testnet)`);
+  }
+  const deployInfo = JSON.parse(readFileSync(new URL('../data/soroban-testnet.json', import.meta.url), 'utf8'));
+  const id = deployInfo.routesContractId || deployInfo.contractId;
+  if (!id) throw new Error('data/soroban-testnet.json no tiene routesContractId');
+  return id;
+}
+
+const contractRoutesId = useContract ? loadTestnetRoutesContractId() : null;
+
 function signXdr(xdr, keypair) {
-  const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+  const tx = TransactionBuilder.fromXDR(xdr, config.networkPassphrase);
   tx.sign(keypair);
   return tx.toXDR();
 }
@@ -79,9 +106,14 @@ async function waitForHttpServer() {
 }
 
 async function startHttpServerIfNeeded() {
-  if (!useHttp) return;
+  if (!viaHttp) return;
+  const env = { ...process.env, PORT: String(apiPort) };
+  if (useContract) {
+    env.REDEEM_MODE = 'contract';
+    env.ROUTES_CONTRACT_ID = contractRoutesId;
+  }
   serverProcess = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, PORT: String(apiPort) },
+    env,
     stdio: ['ignore', 'pipe', 'pipe']
   });
   serverProcess.stdout.on('data', (chunk) => process.stdout.write(`[server] ${chunk}`));
@@ -127,46 +159,67 @@ function runRevocar(publicKey, { restore = false } = {}) {
   });
 }
 
+function isSeqConflict(err) {
+  const text = `${err?.code || ''} ${err?.message || ''} ${JSON.stringify(err?.body || err?.details || '')}`;
+  return /tx_bad_seq|bad_seq|desactualizada/i.test(text);
+}
+
+async function withSeqRetry(label, fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!isSeqConflict(err)) throw err;
+    console.log(`${label}: secuencia de ISSUER en conflicto (otro agente). Espero 30s y reintento.`);
+    await new Promise((resolve) => setTimeout(resolve, 30_000));
+    return fn();
+  }
+}
+
 async function apiOnboardBuild(publicKey) {
-  if (useHttp) return postJson('/api/onboard/build', { publicKey });
+  if (viaHttp) return postJson('/api/onboard/build', { publicKey });
   return buildOnboarding(publicKey);
 }
 
 async function apiOnboardSubmit(signedXdr) {
-  if (useHttp) return postJson('/api/onboard/submit', { signedXdr });
+  if (viaHttp) return postJson('/api/onboard/submit', { signedXdr });
   const result = await submitOnboarding(signedXdr);
   if (result.publicKey) recordVisitor(result.publicKey, result.txHash);
   return { txHash: result.txHash };
 }
 
 async function apiVisit(payload) {
-  if (useHttp) return postJson('/api/visit', payload);
-  return registerVisit(payload);
+  const run = () => (viaHttp ? postJson('/api/visit', payload) : registerVisit(payload));
+  if (!useContract) return run();
+  return withSeqRetry('visita', run);
 }
 
 async function apiDemoFund(publicKey) {
-  if (useHttp) return postJson('/api/demo/fund', { publicKey });
+  if (viaHttp) return postJson('/api/demo/fund', { publicKey });
   return fundDemoOnce(publicKey);
 }
 
 async function apiPayBuild(payload) {
-  if (useHttp) return postJson('/api/pay/build', payload);
+  if (viaHttp) return postJson('/api/pay/build', payload);
   return buildMerchantPayment(payload);
 }
 
 async function apiPaySubmit(signedXdr) {
-  if (useHttp) return postJson('/api/pay/submit', { signedXdr });
+  if (viaHttp) return postJson('/api/pay/submit', { signedXdr });
   return submitMerchantPayment(signedXdr);
 }
 
 async function apiRedeemBuild(payload) {
-  if (useHttp) return postJson('/api/redeem/build', payload);
+  if (viaHttp) return postJson('/api/redeem/build', payload);
   return buildMerchantRedemption(payload);
 }
 
 async function apiRedeemSubmit(signedXdr) {
-  if (useHttp) return postJson('/api/redeem/submit', { signedXdr });
-  return submitMerchantRedemption(signedXdr);
+  if (viaHttp) return postJson('/api/redeem/submit', { signedXdr });
+  return submitMerchantRedemption({ signedXdr });
+}
+
+async function apiRedeemSubmitAuth(signedAuthEntry) {
+  return withSeqRetry('canje contrato', () => postJson('/api/redeem/submit', { signedAuthEntry }));
 }
 
 async function onboardVisitor(visitor) {
@@ -361,7 +414,7 @@ async function verifyTransferredHuellasWithoutVisits() {
   const donorAccount = await server.loadAccount(donor.publicKey());
   const inner = new TransactionBuilder(donorAccount, {
     fee: '100',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: config.networkPassphrase
   })
     .addOperation(Operation.payment({
       destination: recipient.publicKey(),
@@ -372,7 +425,7 @@ async function verifyTransferredHuellasWithoutVisits() {
     .build();
   inner.sign(donor);
   const issuer = Keypair.fromSecret(config.issuerSecret);
-  const feeBump = TransactionBuilder.buildFeeBumpTransaction(issuer, '1000', inner, Networks.TESTNET);
+  const feeBump = TransactionBuilder.buildFeeBumpTransaction(issuer, '1000', inner, config.networkPassphrase);
   feeBump.sign(issuer);
   const transfer = await server.submitTransaction(feeBump);
   printTx('Transferencia HUELLA sin visitas del receptor', transfer.hash);
@@ -502,7 +555,277 @@ async function verifyRevocationFlow() {
   console.log('Cuenta restaurada y visita posterior verificada');
 }
 
+function sorobanNet() {
+  return {
+    network: config.network,
+    passphrase: config.networkPassphrase,
+    rpcUrl: config.rpcUrl,
+    explorerBase: config.explorerBase
+  };
+}
+
+async function readContractEconomics() {
+  const net = sorobanNet();
+  const rpcSrv = createRpcServer(net);
+  const [route, contractConfig] = await Promise.all([
+    simulateRead(rpcSrv, config.issuerPub, net, contractRoutesId, 'get_route', [routeIdScVal(config.routeId)]),
+    simulateRead(rpcSrv, config.issuerPub, net, contractRoutesId, 'get_config', [])
+  ]);
+  if (!route) throw new Error(`get_route no devolvió la ruta ${config.routeId}`);
+  const contributionBps = BigInt(route.contribution_bps);
+  const platformBps = BigInt(contractConfig.platform_bps);
+  const huellaCost = BigInt(route.huella_cost);
+  console.log(`Contrato ${contractRoutesId}: contribution_bps=${contributionBps} platform_bps=${platformBps} huella_cost=${huellaCost}`);
+  assert(String(route.beneficiary) === config.centroPub, `beneficiary del contrato (${route.beneficiary}) no es CENTRO`);
+  assert(String(contractConfig.platform) === config.treasuryPub, `platform del contrato (${contractConfig.platform}) no es TREASURY`);
+  return { route, contractConfig, contributionBps, platformBps, huellaCost };
+}
+
+function signContractRedeemLikeBrowser(visitor, built, merchant, cfg) {
+  const passphrase = cfg.networkPassphrase;
+  const huellaContractId = new Asset(cfg.huellaAsset.code, cfg.huellaAsset.issuer).contractId(passphrase);
+  const summary = inspectRedeemAuthEntry(built.authEntry, {
+    publicKey: visitor.publicKey(),
+    contractId: cfg.routesContractId,
+    routeId: built.desglose?.routeId || cfg.routeId,
+    merchantPub: merchant.pub,
+    paidStroops: decimalToStroops(built.desglose.paidUsdc),
+    huellaContractId,
+    huellaCost: BigInt(built.desglose.huellasBurned) * 10_000_000n
+  });
+  console.log(`Entrada OK: ruta ${summary.routeId}, comercio ${summary.merchant}, paid ${summary.paidStroops} stroops`);
+  return signRedeemAuthEntry(built.authEntry, visitor, built.validUntilLedger, passphrase);
+}
+
+function balanceDelta(after, before) {
+  return stroopsOf(after) - stroopsOf(before);
+}
+
+async function snapshotRedeemBalances(visitorPub, merchantPub) {
+  const [visitor, merchant, centro, treasury] = await Promise.all([
+    getAccountBalances(visitorPub),
+    getAccountBalances(merchantPub),
+    getAccountBalances(config.centroPub),
+    getAccountBalances(config.treasuryPub)
+  ]);
+  return { visitor, merchant, centro, treasury };
+}
+
+function assertRedeemDeltas(before, after, { huellaCost, contributionStroops, feeStroops }) {
+  const visitorDelta = balanceDelta(after.visitor.huella, before.visitor.huella);
+  const centroDelta = balanceDelta(after.centro.usdc, before.centro.usdc);
+  const treasuryDelta = balanceDelta(after.treasury.usdc, before.treasury.usdc);
+  const merchantDelta = balanceDelta(after.merchant.usdc, before.merchant.usdc);
+  assert(visitorDelta === -huellaCost, `visitante HUELLA delta ${visitorDelta} != -${huellaCost}`);
+  assert(centroDelta === contributionStroops, `CENTRO USDC delta ${centroDelta} != ${contributionStroops}`);
+  assert(treasuryDelta === feeStroops, `TREASURY USDC delta ${treasuryDelta} != ${feeStroops}`);
+  assert(merchantDelta === -(contributionStroops + feeStroops), `comercio USDC delta ${merchantDelta} != -${contributionStroops + feeStroops}`);
+}
+
+function assertBalancesUnchanged(before, after) {
+  assert(balanceDelta(after.visitor.huella, before.visitor.huella) === 0n, 'la HUELLA del visitante cambió en un canje rechazado');
+  assert(balanceDelta(after.merchant.usdc, before.merchant.usdc) === 0n, 'el USDC del comercio cambió en un canje rechazado');
+  assert(balanceDelta(after.centro.usdc, before.centro.usdc) === 0n, 'el USDC de CENTRO cambió en un canje rechazado');
+  assert(balanceDelta(after.treasury.usdc, before.treasury.usdc) === 0n, 'el USDC de TREASURY cambió en un canje rechazado');
+}
+
+async function simulateRawRedeem({ visitorPub, merchant, ref }) {
+  const net = sorobanNet();
+  const rpcSrv = createRpcServer(net);
+  const account = await rpcSrv.getAccount(config.issuerPub);
+  const split = splitRedemption({ amountArs: '10000', merchantPctCentro: merchant.pctCentro });
+  const tx = new TransactionBuilder(account, { fee: SOROBAN_TX_FEE, networkPassphrase: net.passphrase })
+    .addOperation(Operation.invokeContractFunction({
+      contract: contractRoutesId,
+      function: 'redeem',
+      args: [
+        routeIdScVal(config.routeId),
+        addressScVal(visitorPub),
+        addressScVal(merchant.pub),
+        i128ScVal(split.paidStroops),
+        bytesScVal(Buffer.from(ref, 'ascii'))
+      ]
+    }))
+    .setTimeout(300)
+    .build();
+  return rpcSrv.simulateTransaction(tx);
+}
+
+async function verifyContractEventIndexed(txHash) {
+  let probe;
+  try {
+    probe = await fetch(`${apiBase}/api/transparencia`);
+  } catch {
+    console.log('indexador no disponible en esta rama — se omite');
+    return;
+  }
+  if (!probe.ok) {
+    console.log('indexador no disponible en esta rama — se omite');
+    return;
+  }
+  let body = await probe.json().catch(() => null);
+  if (!body?.contract) {
+    // With --http the server runs in contract mode, so the indexed block is mandatory.
+    if (useHttp) throw new Error('/api/transparencia no devolvió el bloque contract (indexador)');
+    console.log('indexador no disponible en esta rama — se omite');
+    return;
+  }
+  const deadline = Date.now() + 90_000;
+  while (Date.now() <= deadline) {
+    const list = body?.contract?.redemptions || [];
+    if (list.some((item) => item?.txHash === txHash)) {
+      console.log(`Canje indexado en /api/transparencia contract.redemptions: ${txHash}`);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    const res = await fetch(`${apiBase}/api/transparencia`);
+    body = await res.json().catch(() => null);
+  }
+  throw new Error(`contract.redemptions no mostró ${txHash} en 90s`);
+}
+
+async function verifyContractHttpSurface(visitor) {
+  if (!useHttp) return;
+  const cfg = await getJson('/api/config');
+  assert(cfg.network === 'testnet', `config HTTP network inesperada: ${cfg.network}`);
+  assert(cfg.redeemMode === 'contract', `redeemMode HTTP esperado contract, recibido ${cfg.redeemMode}`);
+  assert(cfg.routesContractId === contractRoutesId, 'routesContractId HTTP no coincide con data/soroban-testnet.json');
+  const account = await getJson(`/api/account/${visitor.publicKey()}`);
+  assert(account.exists === true && account.onboarded === true, 'account HTTP no quedó onboarded');
+  assert(account.visits.length === 3, `account HTTP devolvió ${account.visits.length} visitas`);
+  console.log('Superficie HTTP --contract --http verificada (config, account)');
+}
+
+async function runContractE2E() {
+  await startHttpServerIfNeeded();
+  const cfg = await getJson('/api/config');
+  assert(cfg.network === 'testnet', `el server no está en testnet: ${cfg.network}`);
+  assert(cfg.redeemMode === 'contract', `redeemMode esperado contract, recibido ${cfg.redeemMode}`);
+  assert(cfg.routesContractId === contractRoutesId, 'ROUTES_CONTRACT_ID del server no coincide con data/soroban-testnet.json');
+  console.log(`Modo contrato${useHttp ? ' + HTTP' : ''} en ${apiBase} (${contractRoutesId})`);
+
+  const economics = await readContractEconomics();
+  const merchant = getMerchant('m1');
+  const visitor = Keypair.random();
+  console.log(`Visitante de canje por contrato: ${visitor.publicKey()}`);
+  console.log(`Cuenta: ${EXPLORER_ACCOUNT}${visitor.publicKey()}`);
+  await withSeqRetry('onboarding', () => onboardVisitor(visitor));
+  await verifyOnboarding(visitor);
+  await registerThreeVisits(visitor);
+
+  const ref = crypto.randomBytes(4).toString('hex').toUpperCase();
+  const built = await apiRedeemBuild({
+    publicKey: visitor.publicKey(),
+    merchantId: merchant.id,
+    amountArs: '10000',
+    ref
+  });
+  assert(built.mode === 'contract' && typeof built.authEntry === 'string', 'build de contrato no devolvió authEntry');
+  const paidStroops = decimalToStroops(built.desglose.paidUsdc);
+  const { contributionStroops, feeStroops } = contractSplit({
+    paidStroops,
+    contributionBps: economics.contributionBps,
+    platformBps: economics.platformBps
+  });
+  console.log(`Desglose contrato: paid=${paidStroops} contribution=${contributionStroops} fee=${feeStroops} huella_cost=${economics.huellaCost}`);
+  const signedAuthEntry = await signContractRedeemLikeBrowser(visitor, built, merchant, cfg);
+  const before = await snapshotRedeemBalances(visitor.publicKey(), merchant.pub);
+  const submitted = await apiRedeemSubmitAuth(signedAuthEntry);
+  printTx('Canje contrato tx', submitted.txHash);
+  const after = await snapshotRedeemBalances(visitor.publicKey(), merchant.pub);
+  assertRedeemDeltas(before, after, {
+    huellaCost: economics.huellaCost,
+    contributionStroops,
+    feeStroops
+  });
+  console.log('Saldos del canje por contrato verificados con BigInt');
+
+  let duplicateError = null;
+  try {
+    await apiRedeemBuild({
+      publicKey: visitor.publicKey(),
+      merchantId: merchant.id,
+      amountArs: '10000',
+      ref
+    });
+  } catch (err) {
+    duplicateError = err;
+  }
+  assert(duplicateError?.code === 'ALREADY_PAID', `ref duplicada esperaba ALREADY_PAID, recibido ${duplicateError?.code || 'sin error'}`);
+  console.log('Ref repetida rechazada: ALREADY_PAID');
+
+  let resubmitError = null;
+  try {
+    await postJson('/api/redeem/submit', { signedAuthEntry });
+  } catch (err) {
+    resubmitError = err;
+  }
+  assert(resubmitError?.code === 'HASH_MISMATCH', `re-submit esperaba HASH_MISMATCH, recibido ${resubmitError?.code || 'sin error'}`);
+  console.log('Re-submit de la misma entrada rechazado: HASH_MISMATCH');
+
+  await verifyContractEventIndexed(submitted.txHash);
+  await verifyContractHttpSurface(visitor);
+
+  const revokedVisitor = Keypair.random();
+  console.log(`Visitante para revocación de contrato: ${revokedVisitor.publicKey()}`);
+  console.log(`Cuenta: ${EXPLORER_ACCOUNT}${revokedVisitor.publicKey()}`);
+  await withSeqRetry('onboarding revocado', () => onboardVisitor(revokedVisitor));
+  await registerThreeVisits(revokedVisitor);
+  const beforeRevoke = await snapshotRedeemBalances(revokedVisitor.publicKey(), merchant.pub);
+  assert(stroopsOf(beforeRevoke.visitor.huella) === economics.huellaCost, `HUELLA previa a revocar esperada ${economics.huellaCost}, recibida ${beforeRevoke.visitor.huella}`);
+
+  const revoked = await withSeqRetry('revocación', () => runRevocar(revokedVisitor.publicKey()));
+  assert(revoked.txHash, 'el script de revocación no imprimió hash de transacción');
+  printTx('Revocación HUELLA tx', revoked.txHash);
+
+  const beforeRejected = await snapshotRedeemBalances(revokedVisitor.publicKey(), merchant.pub);
+  let revokedError = null;
+  try {
+    await apiRedeemBuild({
+      publicKey: revokedVisitor.publicKey(),
+      merchantId: merchant.id,
+      amountArs: '10000',
+      ref: crypto.randomBytes(4).toString('hex').toUpperCase()
+    });
+  } catch (err) {
+    revokedError = err;
+  }
+  assert(revokedError?.code === 'ACCOUNT_REVOKED', `canje revocado esperaba ACCOUNT_REVOKED, recibido ${revokedError?.code || 'sin error'}`);
+  const afterRejected = await snapshotRedeemBalances(revokedVisitor.publicKey(), merchant.pub);
+  assertBalancesUnchanged(beforeRejected, afterRejected);
+  console.log('Canje por contrato rechazado con ACCOUNT_REVOKED; saldos sin cambios');
+
+  const rawRef = crypto.randomBytes(4).toString('hex').toUpperCase();
+  const sim = await simulateRawRedeem({
+    visitorPub: revokedVisitor.publicKey(),
+    merchant,
+    ref: rawRef
+  });
+  assert(rpc.Api.isSimulationError(sim), 'la simulación directa de un visitante revocado debería fallar');
+  const errorText = typeof sim.error === 'string' ? sim.error : JSON.stringify(sim.error);
+  console.log('A2 texto de simulación:');
+  console.log(errorText);
+  const mapped = simulationErrorToAppError(errorText, {
+    routesContractId: contractRoutesId,
+    huellaSacId: String(economics.contractConfig.huella),
+    usdcSacId: String(economics.contractConfig.usdc)
+  });
+  console.log(`A2 mapeo: ${mapped.code}`);
+  assert(mapped.code === 'ACCOUNT_REVOKED', `la simulación directa mapeó a ${mapped.code}, se esperaba ACCOUNT_REVOKED`);
+  console.log('Simulación directa del contrato (sin pre-check de Horizon) mapea a ACCOUNT_REVOKED');
+  console.log('MERCHANT_NO_FUNDS por simulación directa: se omite (vaciar el USDC del comercio compartido de testnet no es barato ni aislado)');
+
+  const restored = await withSeqRetry('restauración', () => runRevocar(revokedVisitor.publicKey(), { restore: true }));
+  assert(restored.txHash, 'el script de restauración no imprimió hash de transacción');
+  printTx('Restauración HUELLA tx', restored.txHash);
+  console.log(useHttp ? 'CONTRACT E2E HTTP OK' : 'CONTRACT E2E OK');
+}
+
 async function main() {
+  if (useContract) {
+    await runContractE2E();
+    return;
+  }
   await startHttpServerIfNeeded();
   const visitor = Keypair.random();
   console.log(`Modo: ${useHttp ? 'HTTP' : 'directo'}`);

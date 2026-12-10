@@ -4,7 +4,7 @@
 
 App web para recorrer los lugares de memoria de Malvinas en Mendoza: el Memorial del Parque Central, la Plaza Héroes de Malvinas en El Plumerillo y el monumento de Coquimbito. En cada parada, un QR abre la historia del lugar y el testimonio escrito de un veterano (extractos citados de *Ecos de Malvinas*, EdiUC, 2023), y la visita queda registrada en Stellar testnet como `HUELLA`. Al completar las 3 paradas, la persona obtiene un descuento en un comercio adherido: **paga en pesos, como siempre**, y canjea sus Huellas en una sola transacción atómica que las quema y lleva el aporte del comercio al Centro de Veteranos (cuenta de demostración). Todo es públicamente verificable.
 
-> Estado de red: **solo Stellar testnet**. El servidor se niega a arrancar si `HORIZON_URL` no contiene `testnet`.
+> Estado de red: **Stellar testnet por defecto**. Mainnet solo arranca con `STELLAR_NETWORK=mainnet` + `CONFIRM_MAINNET=yes-i-know` y URLs explícitas del operador ([runbook de mainnet](doc/stellar/MAINNET-RUNBOOK.md)).
 
 **Documentos del proyecto:** [Arquitectura Stellar](doc/stellar/ARQUITECTURA-STELLAR.md) · [Auditoría Stellar](doc/stellar/STELLAR-AUDIT.md) · [Modelo de negocio](#modelo-de-negocio) · [Plan de inversión](doc/negocio/PLAN_DE_INVERSION.md) · [Validación](doc/negocio/VALIDACION.md) · [Fuentes del contenido](doc/producto/STORYTELLING.md) · [Índice completo (`doc/`)](doc/README.md)
 
@@ -18,6 +18,8 @@ Las Huellas solas podrían ser una tabla más, pero dos cosas no se reemplazan c
 El visitante no necesita entender nada de cripto: la creación de su cuenta y los trustlines están patrocinados, y las operaciones usan fee-bump. Su clave secreta queda solo en su navegador.
 
 > La explicación técnica completa de cuentas, assets, transacciones, fee-bump, Horizon, SEP-1 y controles de seguridad está en [**doc/stellar/ARQUITECTURA-STELLAR.md**](doc/stellar/ARQUITECTURA-STELLAR.md).
+
+> El canje también puede ejecutarse por un contrato Soroban propio, [`contracts/empremta-routes/`](contracts/empremta-routes/) (`REDEEM_MODE=contract`): quema HUELLA vía su Stellar Asset Contract y reparte el `paid` del comercio entre el beneficiario de la ruta y la plataforma. Tests del contrato (Rust): `npm run contract:test`; tests de Node: `npm test`.
 
 ## Flujo del canje
 
@@ -90,7 +92,7 @@ No vendemos una audioguía: para contar historias con un QR existen plataformas 
 | ----- | ---------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1** | **Patrocinio de paradas**    | Empresas locales (bodegas, programas de responsabilidad social) | Su nombre en una parada, o duplicar el aporte de los visitantes, visible en la cadena.                                                                        | Propuesto. Es la fuente más rápida: no depende de presupuestos públicos.                                                                                  |
 | **2** | **Rutas para instituciones** | Municipios, turismo, escuelas                                   | USD 1.500 por armar la ruta (investigación, testimonios con permiso y carteles con QR), con el primer año incluido; después, USD 500 por año para mantenerla. | Propuesto. Tickets más grandes, pero el sector público compra lento.                                                                                      |
-| **3** | **Comisión por canje**       | El comercio                                                     | 2 % de lo que paga el visitante de la ruta. Paga solo cuando le llevamos un cliente.                                                                          | Propuesto, no implementado: hoy el canje incluye solo el aporte a los veteranos. Es simbólica al principio, porque cada canje requiere completar la ruta. |
+| **3** | **Comisión por canje**       | El comercio                                                     | 2 % de lo que paga el visitante de la ruta. Paga solo cuando le llevamos un cliente.                                                                          | Implementado en el contrato Soroban (`platform_bps`, verificado en testnet con `REDEEM_MODE=contract`); el modo clásico, activo por defecto, sigue sin comisión. Es simbólica al principio, porque cada canje requiere completar la ruta. |
 
 Sobre la venta a un visitante de la ruta, el comercio resigna un 10 % de descuento y, sobre lo que el visitante paga, un 5 % de aporte a los veteranos y un 2 % para Empremta: unos 16 % del ticket, una sola vez por visitante. Lo vamos a validar con comercios reales.
 
@@ -164,6 +166,8 @@ npm run e2e -- --http  # mismo flujo completo a través de la API HTTP
 ```
 
 El e2e imprime hashes reales de: onboarding patrocinado, 3 visitas, fondeo demo, pago atómico con fee-bump y revocación/restauración de HUELLA. Mirá [doc/producto/PROGRESS.md](doc/producto/PROGRESS.md) para los links ya ejecutados.
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) corre en cada push y PR los tests de Node (`npm test`), lint y build del frontend, y los tests y el build wasm del contrato. No toca ninguna red: el e2e contra testnet sigue siendo manual.
 
 > **No correr el e2e contra producción:** crea visitantes, hace pagos de prueba y gasta USDC de la tesorería, y todo eso queda en `/transparencia`.
 

@@ -1,5 +1,6 @@
 import { Keypair, TransactionBuilder, Networks } from '@stellar/stellar-sdk'
 import { Buffer } from 'buffer'
+import { inspectRedeemAuthEntry, signRedeemAuthEntry } from './authEntry.js'
 
 const STORAGE_KEY = 'rmm_secret'
 
@@ -71,11 +72,24 @@ export function signVisit(stopId, ts) {
   return Buffer.from(kp.sign(msg)).toString('base64')
 }
 
-export function signXdr(xdr) {
+export function signXdr(xdr, networkPassphrase = Networks.TESTNET) {
   const kp = getOrCreateKeypair()
-  const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET)
+  const tx = TransactionBuilder.fromXDR(xdr, networkPassphrase || Networks.TESTNET)
   tx.sign(kp)
   return tx.toXDR()
+}
+
+/**
+ * Firma la SorobanAuthorizationEntry del canje por contrato (PRD §6).
+ * Antes de firmar verifica contra `expected` ({ contractId, routeId,
+ * merchantPub?, paidStroops? }) que la entrada es exactamente lo que muestra
+ * la pantalla; si no coincide, tira y no firma. La secreta no sale del
+ * navegador.
+ */
+export async function signAuthEntry(authEntryXdr, validUntilLedger, networkPassphrase, expected = {}) {
+  const kp = getOrCreateKeypair()
+  inspectRedeemAuthEntry(authEntryXdr, { publicKey: kp.publicKey(), ...expected })
+  return signRedeemAuthEntry(authEntryXdr, kp, validUntilLedger, networkPassphrase || Networks.TESTNET)
 }
 
 export { Networks }

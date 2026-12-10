@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: Node tests, web lint and build
+    runs-on: ubuntu-latest
+    env:
+      # Random throwaway public keys (no secrets): server/stellar.js builds the
+      # HUELLA Asset at import time. Unit tests make no network calls.
+      ISSUER_PUB: GASKAIW4AH34AXMKWVWNZGBCNX3QSBOVTJXEOH4RUT57ZJTBP2H5A55B
+      CENTRO_PUB: GCUFHO7DH6ENM3FPZ3IEYQX2ZHJHQTYUJA6EQNUHXQKTTSCCX2UWARVW
+      TREASURY_PUB: GB5MNFHA2Y25NZPZXZVKYUDMENM5GYW6PMQPOSESHXEIXSKTVAB2ZGOO
+      USDC_ISSUER_MOCK_PUB: GCN4MG3K7ER26GRCOJNLVQKXGWTJUTQCBWLF5DP2JMC54J6LAEX3C5EB
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci
+      - run: npm --prefix web ci
+      - run: npm test
+      - run: npm --prefix web run lint
+      - run: npm --prefix web run build
+
+  contract:
+    name: Soroban contract tests and wasm build
+    runs-on: ubuntu-latest
+    env:
+      # soroban-sdk 30 checks the CLI version at build time; stellar-cli is not installed here.
+      STELLAR_CLI_VERSION: 30.0.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: contracts/empremta-routes
+      - run: npm run contract:test
+      - run: npm run contract:build

@@ -8,12 +8,51 @@ const MAX_PAGES = 50;
 let centroCache = null;
 let revocationsCache = null;
 
+function isConfiguredUsdc(fields) {
+  return (fields.asset_type === 'credit_alphanum4' || fields.asset_type === 'credit_alphanum12') &&
+    fields.asset_code === USDC.code &&
+    fields.asset_issuer === USDC.issuer;
+}
+
 function isConfiguredUsdcPayment(record) {
   return record.type === 'payment' &&
     record.to === config.centroPub &&
-    (record.asset_type === 'credit_alphanum4' || record.asset_type === 'credit_alphanum12') &&
-    record.asset_code === USDC.code &&
-    record.asset_issuer === USDC.issuer;
+    isConfiguredUsdc(record);
+}
+
+// Las invocaciones Soroban llegan a Horizon como `invoke_host_function` y el
+// movimiento de USDC queda dentro de `asset_balance_changes`: el aporte al
+// centro es el `transfer` cuyo `to` es CENTRO (la fee va a la plataforma y el
+// burn de HUELLA no es USDC).
+function centroContractTransfers(record) {
+  if (record.type !== 'invoke_host_function' || !Array.isArray(record.asset_balance_changes)) {
+    return [];
+  }
+  return record.asset_balance_changes.filter((change) => (
+    change.type === 'transfer' &&
+    change.to === config.centroPub &&
+    isConfiguredUsdc(change)
+  ));
+}
+
+// Un item de lista por pago clásico o por cada transferencia USDC al centro
+// dentro de una invocación del contrato.
+export function centroIncomingItems(record) {
+  const createdAt = Date.parse(record.created_at);
+  if (isConfiguredUsdcPayment(record)) {
+    return [{
+      txHash: record.transaction_hash,
+      amount: record.amount,
+      from: record.from,
+      createdAt
+    }];
+  }
+  return centroContractTransfers(record).map((change) => ({
+    txHash: record.transaction_hash,
+    amount: change.amount,
+    from: change.from,
+    createdAt
+  }));
 }
 
 async function collectHorizonRecords(firstPage, keep, label) {
@@ -36,16 +75,11 @@ async function incomingCentroPayments() {
     .order('desc')
     .limit(200)
     .call());
-  return collectHorizonRecords(firstPage, isConfiguredUsdcPayment, 'La cuenta del centro');
-}
-
-function paymentListItem(record) {
-  return {
-    txHash: record.transaction_hash,
-    amount: record.amount,
-    from: record.from,
-    createdAt: Date.parse(record.created_at)
-  };
+  return collectHorizonRecords(
+    firstPage,
+    (record) => centroIncomingItems(record).length > 0,
+    'La cuenta del centro'
+  );
 }
 
 function dbFallback(reason) {
@@ -59,20 +93,21 @@ export async function getCentroOnChain() {
   }
 
   try {
-    const [account, payments] = await Promise.all([
+    const [account, records] = await Promise.all([
       horizonReadWithRetry(() => server.accounts().accountId(config.centroPub).call()),
       incomingCentroPayments()
     ]);
-    const total = payments.reduce(
-      (sum, payment) => sum + decimalToStroopsUnchecked(payment.amount),
+    const lista = records.flatMap(centroIncomingItems);
+    const total = lista.reduce(
+      (sum, item) => sum + decimalToStroopsUnchecked(item.amount),
       0n
     );
     const value = {
       source: 'horizon',
       balanceUsdc: assetBalance(account, USDC)?.balance || '0',
       totalRecibido: fmtStroops(total),
-      pagos: payments.length,
-      lista: payments.map(paymentListItem),
+      pagos: lista.length,
+      lista,
       fetchedAt: now
     };
     centroCache = { fetchedAt: now, value };

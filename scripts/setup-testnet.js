@@ -6,11 +6,11 @@ import {
   AuthRevocableFlag,
   Horizon,
   Keypair,
-  Networks,
   Operation,
   TransactionBuilder
 } from '@stellar/stellar-sdk';
 import { configureHorizonTimeouts, horizonReadWithRetry } from '../server/horizon-utils.js';
+import { resolveNetwork } from '../server/network.js';
 
 configureHorizonTimeouts();
 
@@ -44,6 +44,7 @@ const ORDER = [
 ];
 const KEY_NAMES = ['ISSUER', 'CENTRO', 'TREASURY', 'MERCHANT_1', 'MERCHANT_2', 'USDC_ISSUER_MOCK'];
 const EXPLORER_ACCOUNT = 'https://stellar.expert/explorer/testnet/account/';
+const netPassphrase = resolveNetwork(process.env).passphrase;
 
 function readEnvFile() {
   if (!fs.existsSync(ENV_PATH)) return {};
@@ -101,7 +102,7 @@ async function submitTx(server, sourceSecret, operations) {
   const account = await horizonReadWithRetry(() => server.loadAccount(keypair.publicKey()));
   const builder = new TransactionBuilder(account, {
     fee: '1000',
-    networkPassphrase: Networks.TESTNET
+    networkPassphrase: netPassphrase
   });
   for (const operation of operations) builder.addOperation(operation);
   const tx = builder.setTimeout(300).build();

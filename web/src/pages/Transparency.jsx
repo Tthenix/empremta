@@ -66,6 +66,7 @@ export default function Transparency() {
   const label = config?.usdcLabel || 'USDC'
   const centroLabel = config?.centroLabel || 'Centro de Veteranos (cuenta de demostración)'
   const onChain = data.onChain?.source === 'horizon' ? data.onChain : null
+  const contract = data.contract || null
   const visiblePayments = paymentsForDisplay(data)
   const hasPayments = visiblePayments.length > 0
   const totalCentro = onChain?.totalRecibido || data.totalCentro
@@ -183,6 +184,101 @@ export default function Transparency() {
           </ul>
         )}
       </section>
+
+      {contract && (
+        <section className="transparency-section" aria-labelledby="contrato-title">
+          <h2 id="contrato-title">El contrato de la ruta</h2>
+          <p className="muted">
+            Cada canje llama al contrato y queda registrado en un evento público.
+            Estos datos salen de esos eventos, que la aplicación indexa y guarda.
+          </p>
+          {contract.source === 'db-fallback' ? (
+            <p className="chain-read-line">
+              No se pudo leer la red ahora; se muestran los datos guardados por la aplicación.
+            </p>
+          ) : (
+            <p className="chain-read-line">
+              Leído de los eventos del contrato en la red Stellar.
+            </p>
+          )}
+          {contract.contractUrl && (
+            <a className="tx-link" href={contract.contractUrl} target="_blank" rel="noreferrer">
+              Ver el contrato en la cadena
+            </a>
+          )}
+
+          <h3>Aporte por ruta</h3>
+          {!contract.routes?.length ? (
+            <p className="muted">Todavía no hay canjes registrados por el contrato.</p>
+          ) : (
+            <ul className="commerce-breakdown">
+              {contract.routes.map((r) => (
+                <li key={r.routeId}>
+                  <div>
+                    <p className="commerce-name">Ruta {r.routeId}</p>
+                    <p className="muted">
+                      {r.redemptions} {r.redemptions === 1 ? 'canje' : 'canjes'}
+                      {r.beneficiary ? ` · a ${r.beneficiary === data.centroPub ? centroLabel : shortPubkey(r.beneficiary)}` : ''}
+                    </p>
+                  </div>
+                  <p className="amount">
+                    {formatUsdc(r.totalContributionUsdc)} <span>{label}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="muted">
+            Comisión de la plataforma acumulada: {formatUsdc(contract.platformFeeUsdc)} {label}
+          </p>
+
+          <h3>Canjes del contrato</h3>
+          {!contract.redemptions?.length ? (
+            <p className="muted">Todavía no hay canjes registrados por el contrato.</p>
+          ) : (
+            <ul className="payment-list">
+              {contract.redemptions.map((r) => (
+                <li key={r.txHash} className="payment-item">
+                  <div className="payment-main">
+                    <p className={isPlaceholder(r.merchantName) ? 'placeholder-inline' : 'payment-merchant'}>
+                      {r.merchantName || shortPubkey(r.merchant)}
+                    </p>
+                    <p className="payment-date">{formatDate(r.createdAt)}</p>
+                  </div>
+                  <div className="payment-side">
+                    <p className="payment-amount">
+                      {formatUsdc(r.contributionUsdc)} <span>{label}</span>
+                    </p>
+                    <p className="muted">comisión {formatUsdc(r.feeUsdc)} {label}</p>
+                    <TxLink hash={r.txHash} explorerTxUrl={config?.explorerTxUrl} label="Ver en la cadena" />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {contract.beneficiaryChanges?.length > 0 && (
+            <>
+              <h3>Cambios de beneficiario</h3>
+              <ul className="revocation-list">
+                {contract.beneficiaryChanges.map((c) => (
+                  <li key={`${c.txHash}-${c.ledger}`}>
+                    <div className="revocation-main">
+                      <p className="revocation-key" title={c.beneficiary}>
+                        {shortPubkey(c.beneficiary)}
+                      </p>
+                      <p className="payment-date">
+                        {c.type === 'successor_activated' ? 'Sucesor activado' : 'Beneficiario actualizado'} · {formatDate(c.createdAt)}
+                      </p>
+                    </div>
+                    <TxLink hash={c.txHash} explorerTxUrl={config?.explorerTxUrl} label="Ver en la cadena" />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
 
       {data.revocaciones?.length > 0 && (
         <section className="transparency-section revocation-section" aria-labelledby="revocaciones-title">

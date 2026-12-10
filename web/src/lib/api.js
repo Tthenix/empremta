@@ -10,6 +10,12 @@ async function wallet() {
   return import('./wallet.js')
 }
 
+// Passphrase de la red según /api/config (la UI nunca hardcodea una red).
+async function networkPassphrase() {
+  const cfg = await getConfig()
+  return cfg?.networkPassphrase || undefined
+}
+
 async function request(path, options = {}) {
   const res = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
@@ -87,7 +93,7 @@ export async function ensureOnboarded() {
     return onboardSubmit(built.xdr)
   }
 
-  const signedXdr = signXdr(built.xdr)
+  const signedXdr = signXdr(built.xdr, await networkPassphrase())
   return onboardSubmit(signedXdr)
 }
 
@@ -128,7 +134,7 @@ export async function confirmPay({ merchantId, amount, ref, useHuellas, xdr }) {
     return paySubmit(xdr)
   }
   const { signXdr } = await wallet()
-  const signedXdr = signXdr(xdr)
+  const signedXdr = signXdr(xdr, await networkPassphrase())
   return paySubmit(signedXdr)
 }
 
@@ -139,18 +145,45 @@ export async function redeemBuild({ merchantId, amountArs, ref }) {
   return request('/api/redeem/build', { method: 'POST', body: JSON.stringify(body) })
 }
 
-export async function redeemSubmit(signedXdr) {
-  if (USE_MOCK) return mock.redeemSubmit({ signedXdr })
+export async function redeemSubmit({ signedXdr, signedAuthEntry }) {
+  if (USE_MOCK) return mock.redeemSubmit({ signedXdr, signedAuthEntry })
   return request('/api/redeem/submit', {
     method: 'POST',
-    body: JSON.stringify({ signedXdr }),
+    body: JSON.stringify(signedAuthEntry ? { signedAuthEntry } : { signedXdr }),
   })
 }
 
-export async function confirmRedeem({ xdr }) {
-  if (USE_MOCK) return redeemSubmit(xdr)
-  const { signXdr } = await wallet()
-  return redeemSubmit(signXdr(xdr))
+/**
+ * Confirma el canje. `built` es la respuesta de /api/redeem/build:
+ * clásico (`built.xdr`) → firma la transacción; contrato (`built.authEntry`,
+ * `mode: 'contract'`) → firma la SorobanAuthorizationEntry con la clave local
+ * tras verificar que coincide con el desglose en pantalla (PRD §6).
+ */
+export async function confirmRedeem(built) {
+  if (USE_MOCK) return redeemSubmit({ signedXdr: built?.xdr, signedAuthEntry: built?.authEntry })
+  const w = await wallet()
+  const cfg = await getConfig()
+  const passphrase = cfg?.networkPassphrase || undefined
+  if (built?.mode === 'contract' || built?.authEntry) {
+    const { Asset } = await import('@stellar/stellar-sdk')
+    const { decimalToStroops } = await import('./authEntry.js')
+    const merchant = (await getMerchants()).find((m) => m.id === built.desglose?.merchant?.id)
+    // El contrato del SAC se deriva de huellaAsset + passphrase (nunca de la
+    // respuesta del build); sin merchantPub la inspección se niega a firmar.
+    const huellaContractId = cfg?.huellaAsset?.code && cfg?.huellaAsset?.issuer && passphrase
+      ? new Asset(cfg.huellaAsset.code, cfg.huellaAsset.issuer).contractId(passphrase)
+      : undefined
+    const signedAuthEntry = await w.signAuthEntry(built.authEntry, built.validUntilLedger, passphrase, {
+      contractId: cfg?.routesContractId,
+      routeId: built.desglose?.routeId || cfg?.routeId,
+      merchantPub: merchant?.pub,
+      paidStroops: built.desglose?.paidUsdc != null ? decimalToStroops(built.desglose.paidUsdc) : undefined,
+      huellaContractId,
+      huellaCost: built.desglose?.huellasBurned != null ? BigInt(built.desglose.huellasBurned) * 10_000_000n : undefined,
+    })
+    return redeemSubmit({ signedAuthEntry })
+  }
+  return redeemSubmit({ signedXdr: w.signXdr(built.xdr, passphrase) })
 }
 
 export async function getMerchants() {

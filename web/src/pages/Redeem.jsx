@@ -58,11 +58,12 @@ export default function Redeem() {
   }, [merchantId, amountArs, ref])
 
   async function onConfirm() {
-    if (!built?.xdr) return
+    // Clásico llega built.xdr; contrato (REDEEM_MODE=contract) built.authEntry.
+    if (!built?.xdr && !built?.authEntry) return
     setBusy(true)
     setError('')
     try {
-      setDone(await confirmRedeem({ xdr: built.xdr }))
+      setDone(await confirmRedeem(built))
     } catch (e) {
       setError(humanError(e))
     } finally {
@@ -157,6 +158,12 @@ export default function Redeem() {
               <span>El comercio aporta al {centroLabel}</span>
               <strong>{formatUsdc(d.aporteUsdc)} {config?.usdcLabel || 'USDC'}</strong>
             </li>
+            {Number(d.feeUsdc) > 0 && (
+              <li>
+                <span>Comisión de la plataforma</span>
+                <strong>{formatUsdc(d.feeUsdc)} {config?.usdcLabel || 'USDC'}</strong>
+              </li>
+            )}
           </ul>
 
           <p className="hint">

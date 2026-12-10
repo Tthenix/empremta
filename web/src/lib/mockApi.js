@@ -129,6 +129,11 @@ const DESCUENTO_MAX = 1
 const DESCUENTO_MAX_ARS = 2000
 const ARS_PER_USDC = 1400
 const APORTE_PCT = 5
+const PLATFORM_BPS = 200
+// VITE_MOCK_REDEEM_MODE=contract devuelve la forma del build por contrato
+// (PRD §6); el default sigue siendo 'classic' y la UX mock no cambia.
+const REDEEM_MODE = import.meta.env.VITE_MOCK_REDEEM_MODE === 'contract' ? 'contract' : 'classic'
+const MOCK_CONTRACT_ID = 'CMOCKROUTESCONTRACTXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXZ'
 
 /** @type {Map<string, { onboarded: boolean, huella: number, usdc: number, visits: Array, demoFunded: boolean }>} */
 const accounts = new Map()
@@ -186,6 +191,7 @@ export async function getConfig() {
   await delay()
   return {
     network: 'testnet',
+    networkPassphrase: 'Test SDF Network ; September 2015',
     usdcMode: 'mock',
     usdcLabel: 'USDC (prueba)',
     usdcAsset: { code: 'USDC', issuer: USDC_ISSUER },
@@ -200,6 +206,10 @@ export async function getConfig() {
     descuentoMaxArs: String(DESCUENTO_MAX_ARS),
     explorerTxUrl: 'https://stellar.expert/explorer/testnet/tx/',
     explorerAccountUrl: 'https://stellar.expert/explorer/testnet/account/',
+    redeemMode: REDEEM_MODE,
+    routesContractId: REDEEM_MODE === 'contract' ? MOCK_CONTRACT_ID : null,
+    routeId: 'malvinas-mza',
+    platformBps: REDEEM_MODE === 'contract' ? PLATFORM_BPS : null,
     centroLabel: 'Centro de Veteranos (cuenta de demostración)',
     centroPub: CENTRO,
   }
@@ -433,15 +443,26 @@ export async function redeemBuild({ publicKey, merchantId, amountArs, ref }) {
   }
   const id = `redeem:${publicKey}:${ref}:${Date.now()}`
   pendingRedemptions.set(id, { publicKey, merchantId, amountArs, ref, desglose })
+  if (REDEEM_MODE === 'contract') {
+    // Misma forma que /api/redeem/build en modo contrato: paid (lo que paga
+    // el visitante, en USDC) y la comisión de plataforma del desglose real.
+    const paid = Math.floor((total / ARS_PER_USDC) * 1e7) / 1e7
+    const fee = Math.floor(((paid * PLATFORM_BPS) / 10000) * 1e7) / 1e7
+    desglose.paidUsdc = paid.toFixed(7)
+    desglose.feeUsdc = fee.toFixed(7)
+    desglose.routeId = 'malvinas-mza'
+    return { mode: 'contract', authEntry: `MOCKAUTH:${id}`, validUntilLedger: 999_999_999, desglose }
+  }
   return { xdr: fakeXdr(id), desglose }
 }
 
-export async function redeemSubmit({ signedXdr }) {
+export async function redeemSubmit({ signedXdr, signedAuthEntry }) {
   await delay()
+  const signed = signedAuthEntry || signedXdr
   let entry = null
   let key = null
   for (const [k, v] of pendingRedemptions) {
-    if (String(signedXdr).includes(k) || String(signedXdr).includes(v.ref)) {
+    if (String(signed).includes(k) || String(signed).includes(v.ref)) {
       entry = v
       key = k
       break
@@ -466,6 +487,11 @@ export async function redeemSubmit({ signedXdr }) {
     discountArs: entry.desglose.discountArs,
     aporteUsdc: entry.desglose.aporteUsdc,
     huellasBurned: COSTO_CANJE,
+    // Campos aditivos del modo contrato (null en clásico, como la API real).
+    contributionUsdc: REDEEM_MODE === 'contract' ? entry.desglose.aporteUsdc : null,
+    feeUsdc: REDEEM_MODE === 'contract' ? entry.desglose.feeUsdc : null,
+    paidUsdc: REDEEM_MODE === 'contract' ? entry.desglose.paidUsdc : null,
+    routeId: REDEEM_MODE === 'contract' ? entry.desglose.routeId : null,
     createdAt: Date.now(),
   })
   pendingRedemptions.delete(key)
@@ -506,7 +532,10 @@ export async function getTransparencia() {
     porMap.set(p.merchantId, cur)
   }
   const totalCentro = payments.reduce((s, p) => s + Number(p.toCentro), 0)
+  // Misma forma aditiva que el backend en REDEEM_MODE=contract (PRD §5.4).
+  const contract = REDEEM_MODE === 'contract' ? mockContractBlock() : undefined
   return {
+    ...(contract ? { contract } : {}),
     totalCentro: fmt(totalCentro),
     pagos: payments.length,
     porComercio: [...porMap.values()].map((c) => ({
@@ -535,6 +564,51 @@ export async function getTransparencia() {
       fetchedAt: Date.now(),
     },
     revocaciones: [],
+  }
+}
+
+// Bloque `contract` del endpoint de transparencia en modo contrato: totales por
+// ruta, comisión de plataforma y últimos canjes como los entregaría el indexador
+// de eventos real (ver doc/API_CONTRACT.md → GET /api/transparencia).
+function mockContractBlock() {
+  const byRoute = new Map()
+  for (const r of redemptions) {
+    const routeId = r.routeId || 'malvinas-mza'
+    const cur = byRoute.get(routeId) || { routeId, beneficiary: CENTRO, contribution: 0, redemptions: 0 }
+    cur.contribution += Number(r.contributionUsdc || r.aporteUsdc || 0)
+    cur.redemptions += 1
+    byRoute.set(routeId, cur)
+  }
+  const feeTotal = redemptions.reduce((s, r) => s + Number(r.feeUsdc || 0), 0)
+  return {
+    contractId: MOCK_CONTRACT_ID,
+    contractUrl: `https://stellar.expert/explorer/testnet/contract/${MOCK_CONTRACT_ID}`,
+    routes: [...byRoute.values()].map((r) => ({
+      routeId: r.routeId,
+      beneficiary: r.beneficiary,
+      totalContributionUsdc: fmt(r.contribution),
+      redemptions: r.redemptions,
+    })),
+    platformFeeUsdc: fmt(feeTotal),
+    redemptions: redemptions.map((r) => {
+      const merchant = MERCHANTS.find((m) => m.id === r.merchantId)
+      return {
+        txHash: r.txHash,
+        ledger: 1234567,
+        createdAt: r.createdAt,
+        routeId: r.routeId || 'malvinas-mza',
+        visitor: `${r.pubkey.slice(0, 10)}…${r.pubkey.slice(-8)}`,
+        merchant: merchant?.pub || r.merchantId,
+        merchantName: merchant?.nombre || null,
+        paidUsdc: r.paidUsdc || '0.0000000',
+        contributionUsdc: r.contributionUsdc || r.aporteUsdc,
+        feeUsdc: r.feeUsdc || '0.0000000',
+        beneficiary: CENTRO,
+      }
+    }),
+    beneficiaryChanges: [],
+    source: 'contract-events',
+    lastIndexedLedger: 1234567,
   }
 }
 
