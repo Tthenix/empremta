@@ -187,7 +187,7 @@ Código: [`contracts/empremta-routes/`](../../contracts/empremta-routes/) (`src/
 | `add_merchant(id, merchant)` / `remove_merchant(id, merchant)` | admin | Habilita/deshabilita un comercio en la ruta (`RouteNotFound` si la ruta no existe). Eventos `merchant_added` / `merchant_removed`. |
 | `set_platform(platform, platform_bps)` | admin | Cambia la cuenta y la comisión de plataforma (`platform_bps ≤ 500`). Evento `platform_set`. |
 | `set_max_paid(max_paid)` | admin | Cambia el tope por canje (`max_paid > 0`). Evento `max_paid_set`. |
-| `set_admin(new_admin)` | admin | Transfiere la administración (p. ej. a la multifirma de los socios). Evento `admin_set`. |
+| `propose_admin(new_admin)` / `accept_admin()` | admin / admin pendiente | Traspaso de administración en dos pasos (p. ej. a la multifirma de los socios): `propose_admin` deja la dirección como pendiente (evento `admin_proposed`) y solo `accept_admin`, firmado por esa dirección, la vuelve admin (evento `admin_set`). Sin propuesta: error 11 `NoPendingAdmin`. |
 | `upgrade(wasm_hash)` | admin | Reemplaza el código del contrato tras subir un wasm nuevo. |
 | `redeem(id, visitor, merchant, paid, reference)` | `visitor` + `merchant` | Canje atómico: quema `huella_cost` HUELLA del visitante vía SAC y reparte `paid` (USDC stroops) entre beneficiario y plataforma. Devuelve `(contribution, fee)`. Evento `redeem`. |
 | `get_route(id)`, `get_config()`, `is_merchant(id, merchant)` | — | Lecturas por simulación. `get_route` devuelve `Option<Route>`. |

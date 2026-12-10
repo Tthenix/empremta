@@ -20,6 +20,7 @@
     "contract:build": "cargo build --manifest-path contracts/empremta-routes/Cargo.toml --target wasm32v1-none --release",
     "soroban:deploy": "node scripts/soroban-deploy.js",
     "soroban:admin": "node scripts/soroban-admin.js",
+    "soroban:rehearsal": "node scripts/soroban-admin-rehearsal.js",
     "test:network": "node --test server/network.test.js",
     "test": "node --test server/*.test.js scripts/*.test.js web/src/lib/*.test.js"
   },

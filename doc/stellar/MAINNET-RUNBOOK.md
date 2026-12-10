@@ -26,13 +26,13 @@ Partir de `.env.example` y completar en un `.env` local del operador (nunca comm
 | `HORIZON_URL` | URL explícita del proveedor elegido (sin `testnet`/`futurenet`) |
 | `SOROBAN_RPC_URL` | URL explícita del proveedor elegido (sin `testnet`/`futurenet`) |
 | `USDC_MODE` | `circle` (obligatorio en mainnet) |
-| `USDC_CIRCLE_ISSUER` | `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN` (default mainnet; verificar) |
-| `DEMO_MODE` | `false` (obligatorio en mainnet) |
+| `USDC_CIRCLE_ISSUER` | Vacío o exactamente `GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN`. El deploy se niega con cualquier otro valor: el SAC de USDC queda grabado en el constructor y no se puede cambiar |
+| `DEMO_MODE` | `false` (obligatorio en mainnet; el servidor y el deploy se niegan si no) |
 | `ISSUER_SECRET` / `ISSUER_PUB` | Cuenta fuente: firma el deploy y el envío de cada canje (paga fees y renta) |
 | `CENTRO_PUB` | Beneficiario de la ruta `malvinas-mza` |
 | `TREASURY_PUB` | Cuenta tesorería (default de plataforma si no se define `ROUTES_PLATFORM_PUB`) |
 | `MERCHANT_1_PUB` / `MERCHANT_2_PUB` | Comercios a habilitar en `malvinas-mza` |
-| `ROUTES_ADMIN_PUB` | Vacío en el deploy inicial (admin = `ISSUER`); después de `set-admin` (§4) queda la multifirma. Alternativa: la multifirma desde el inicio — en ese caso el deploy frena tras crear el contrato y toda operación admin corre con `--xdr-out` (§5) |
+| `ROUTES_ADMIN_PUB` | **Vacío** (admin inicial = `ISSUER`). La multifirma se incorpora en §4 con el traspaso en dos pasos, que prueba que puede firmar antes de que el cambio tenga efecto. No poner la multifirma acá: el constructor no verifica que esa cuenta pueda firmar |
 | `ROUTES_PLATFORM_PUB` | La multifirma de los socios (cobra el 2 % de cada canje) |
 | `ROUTES_DEPLOY_TAG` | `v1` (o el tag acordado; la sal determinística es `sha256("empremta-routes:<tag>")`) |
 | `ROUTES_CONTRACT_ID` | Vacío hasta el deploy; luego el id que imprime el script (o `data/soroban-mainnet.json`) |
@@ -40,7 +40,7 @@ Partir de `.env.example` y completar en un `.env` local del operador (nunca comm
 | `REDEEM_MODE` | `classic` hasta verificar el deploy; `contract` para operar |
 | `MERCHANT_1_SECRET` / `MERCHANT_2_SECRET` | Necesarias en el **servidor**: en el piloto el backend custodia al comercio y firma su autorización en cada canje (decisión D8 del PRD). Tratarlas como secretos de producción |
 | `QR_SECRET`, `PUBLIC_BASE_URL`, `DB_PATH` | Igual que en producción hoy. **No cambiar `QR_SECRET`**: el código de cada cartel QR impreso es un HMAC con esa clave; si se rota, hay que reimprimir todos los carteles |
-| `EVENTS_START_LEDGER` | Ledger del deploy del contrato, para que el indexador de transparencia arranque desde ahí |
+| `EVENTS_START_LEDGER` | Ledger del deploy del contrato, para que el indexador de transparencia arranque desde ahí. Tiene que estar dentro de la retención de eventos del proveedor RPC (en general ~7 días): arrancar el servidor en `REDEEM_MODE=contract` dentro de esa ventana |
 
 ## 2. Build y tests del contrato
 
@@ -50,6 +50,16 @@ npm run contract:build   # genera contracts/empremta-routes/target/wasm32v1-none
 ```
 
 Sin `stellar-cli` en PATH, el build del wasm necesita `STELLAR_CLI_VERSION` exportada (ver [contracts/empremta-routes/README.md](../../contracts/empremta-routes/README.md)).
+
+### 2.1 Ensayo en testnet (obligatorio antes de mainnet)
+
+Con el `.env` de **testnet**:
+
+```bash
+npm run soroban:rehearsal
+```
+
+Despliega un contrato descartable y crea una multifirma 2-de-2 de prueba. Después corre con el CLI real los pasos de §4 y §5: `propose-admin`, `accept-admin --xdr-out` firmado por la multifirma, una operación admin firmada por la multifirma, el rechazo de una operación firmada solo por `ISSUER` y la devolución del admin. Al final restaura `data/soroban-testnet.json`. Tiene que terminar con `ENSAYO OK`.
 
 ## 3. Deploy
 
@@ -66,33 +76,47 @@ El script ([`scripts/soroban-deploy.js`](../../scripts/soroban-deploy.js)) es id
 3. Crea las rutas iniciales `malvinas-mza` (beneficiario `CENTRO`, 500 bps, 30 HUELLA) y `ruta-2` (beneficiario `TREASURY`, 0 bps) y habilita `MERCHANT_1`/`MERCHANT_2` en `malvinas-mza`.
 4. Imprime `ROUTES_CONTRACT_ID` y escribe `data/soroban-mainnet.json` (`data/` no se versiona).
 
-> Si se desplegó con `ROUTES_ADMIN_PUB` distinto de `ISSUER`, el paso 3 no corre: el script frena después del deploy y las rutas/comercios se crean con `--xdr-out` (§5).
+> El paso 3 corre solo si el admin **on-chain** (`get_config().admin`) es `ISSUER`. Si no, el script frena después del deploy y las rutas/comercios se crean con `--xdr-out` (§5). Esto cubre también una re-ejecución del deploy después de §4.
+>
+> El log imprime solo el host del RPC, no la URL completa, porque muchos proveedores ponen la API key en la URL.
 
 Anotar y verificar el `ROUTES_CONTRACT_ID` y los hashes impresos en el explorer (`https://stellar.expert/explorer/public`).
 
 ## 4. Pasar la administración a la multifirma
 
-Con las rutas creadas (paso 3 completado con admin = `ISSUER`), transferir la administración:
+Con las rutas creadas (paso 3 completado con admin = `ISSUER`), el traspaso tiene **dos pasos**. El cambio solo tiene efecto cuando la multifirma firma: una dirección mal tipeada o que no puede firmar nunca deja el contrato bloqueado.
 
 ```bash
+# 4.1 ISSUER propone a la multifirma (se firma y envía localmente)
 STELLAR_NETWORK=mainnet CONFIRM_MAINNET=yes-i-know \
-  npm run soroban:admin -- set-admin <G_multifirma>
+  npm run soroban:admin -- propose-admin <G_multifirma>
+
+# 4.2 La multifirma acepta: imprime el XDR con la multifirma como cuenta fuente
+STELLAR_NETWORK=mainnet CONFIRM_MAINNET=yes-i-know \
+  npm run soroban:admin -- accept-admin --xdr-out
 ```
 
-Verificar con `npm run soroban:admin -- show malvinas-mza` que `admin` quedó en la multifirma. **A partir de aquí `ISSUER` ya no administra el contrato**: solo queda como cuenta fuente que paga fees de cada `redeem`.
+El XDR de 4.2 se firma con 2 de 3 firmantes en Stellar Laboratory y se envía desde ahí (ver §5). La multifirma paga ese fee, así que necesita XLM.
+
+Verificar con `npm run soroban:admin -- show malvinas-mza` que `admin` es la multifirma y que el admin pendiente es `(ninguno)`. Si `accept-admin` dice que no hay propuesta (error 11 `NoPendingAdmin`), repetir 4.1. Hasta que 4.2 se confirme, `ISSUER` sigue siendo admin y una nueva propuesta reemplaza a la anterior.
+
+**A partir de aquí `ISSUER` ya no administra el contrato**: solo queda como cuenta fuente que paga fees de cada `redeem`. El CLI sin `--xdr-out` se niega a firmar operaciones admin.
 
 ## 5. Operaciones de administración posteriores (multifirma)
 
-Después del `set-admin`, toda operación admin se prepara con `--xdr-out` y se firma externamente:
+Después de §4, toda operación admin se prepara con `--xdr-out` y se firma externamente:
 
 ```bash
 STELLAR_NETWORK=mainnet CONFIRM_MAINNET=yes-i-know \
   npm run soroban:admin -- <comando> [args] --xdr-out
 ```
 
-Esto arma la transacción, la simula, la ensambla con auth y recursos y **imprime el XDR sin firmar ni enviar**. La multifirma lo firma en Stellar Laboratory (u otra herramienta de multifirma) con 2 de 3 firmantes y lo envía desde ahí.
+Esto arma la transacción **con el admin on-chain (la multifirma) como cuenta fuente**, la simula, la ensambla con auth y recursos e **imprime el XDR sin firmar ni enviar**, junto con la cuenta fuente y el número de secuencia usados. Como la multifirma es la fuente, sus firmas sobre la transacción satisfacen el `require_auth` del contrato. La firman 2 de 3 firmantes en Stellar Laboratory (u otra herramienta de multifirma) y la envían desde ahí.
 
-Comandos disponibles: `set-beneficiary`, `activate-successor`, `add-merchant`, `remove-merchant`, `update-route`, `set-platform`, `set-max-paid`, `set-admin`, `show` (solo lectura, no necesita firma). Referencia: [scripts/README.md](../../scripts/README.md).
+- El XDR vale **1 hora**. Si vence, o si otra transacción de la multifirma usó esa secuencia, hay que generarlo de nuevo.
+- `--source <G...>` cambia la cuenta fuente (solo con `--xdr-out`).
+
+Comandos disponibles: `set-beneficiary`, `activate-successor`, `add-merchant`, `remove-merchant`, `update-route`, `set-platform`, `set-max-paid`, `propose-admin`, `accept-admin`, `show` (solo lectura, no necesita firma; incluye el admin pendiente). Referencia: [scripts/README.md](../../scripts/README.md).
 
 ## 6. Monitoreo de TTL y renta
 
@@ -119,5 +143,5 @@ El canje vuelve al flujo clásico de dos operaciones `payment` (ARQUITECTURA-STE
 - [ ] El servidor corre con `REDEEM_MODE=contract`, `ROUTES_CONTRACT_ID` y `ROUTE_ID` definidos, y `/api/config` reporta `redeemMode: "contract"` y `platformBps: 200`.
 - [ ] **Un canje real chico** de punta a punta desde el celular: en el explorer se ve una sola transacción Soroban con `burn` de HUELLA + dos `transfer` de USDC (beneficiario + plataforma) y el evento `redeem`.
 - [ ] `/transparencia` muestra el canje desde los eventos indexados (bloque `contract`, `source: 'contract-events'`).
-- [ ] La revocación de HUELLA sigue funcionando vía `setTrustLineFlags` clásico (una trustline revocada hace fallar el `burn` y revierte el canje completo).
+- [ ] La revocación de HUELLA sigue funcionando vía `setTrustLineFlags` clásico: `STELLAR_NETWORK=mainnet CONFIRM_MAINNET=yes-i-know npm run revocar -- <G...>` (y `--restore`) (una trustline revocada hace fallar el `burn` y revierte el canje completo).
 - [ ] `data/soroban-mainnet.json` quedó en la máquina del operador y ningún secreto se commiteó.

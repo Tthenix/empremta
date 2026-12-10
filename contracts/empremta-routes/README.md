@@ -84,7 +84,8 @@ npm run soroban:admin -- remove-merchant malvinas-mza <G...>
 npm run soroban:admin -- update-route malvinas-mza --bps 500 --cost 30 --active true
 npm run soroban:admin -- set-platform <G...> 200
 npm run soroban:admin -- set-max-paid 40
-npm run soroban:admin -- set-admin <G...>
+npm run soroban:admin -- propose-admin <G...>      # step 1 (current admin signs)
+npm run soroban:admin -- accept-admin --xdr-out    # step 2 (pending admin signs)
 ```
 
 The CLI signs with `ISSUER_SECRET` (testnet admin) and resolves the network via
