@@ -1,10 +1,18 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Keypair, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
 import { config } from '../server/config.js';
 import { horizonToAppError } from '../server/errors.js';
 import { horizonReadWithRetry } from '../server/horizon-utils.js';
+import { resolveNetwork } from '../server/network.js';
 import { assetBalance, HUELLA, loadAccountOrNull, server } from '../server/stellar.js';
 
-const EXPLORER_TX = 'https://stellar.expert/explorer/testnet/tx/';
+// Red + explorer con el mismo guard que el resto (server/network.js): mainnet
+// solo con STELLAR_NETWORK=mainnet + CONFIRM_MAINNET=yes-i-know.
+export function revocarNetwork(env) {
+  const net = resolveNetwork(env);
+  return { ...net, explorerTx: `${net.explorerBase}/tx/` };
+}
 
 function usage() {
   console.error('Uso: npm run revocar -- <G...pubkey> [--restore]');
@@ -33,12 +41,10 @@ async function main() {
   if (!StrKey.isValidEd25519PublicKey(pubkey)) {
     throw new Error('La clave pública no tiene formato válido (G...)');
   }
-  if (!config.horizonUrl.includes('testnet')) {
-    throw new Error('Este script solo puede operar contra Stellar testnet');
-  }
+  const net = revocarNetwork(process.env);
 
   const account = await loadAccountOrNull(pubkey);
-  if (!account) throw new Error('Esa cuenta no existe en testnet');
+  if (!account) throw new Error(`Esa cuenta no existe en ${net.network}`);
   const trustline = assetBalance(account, HUELLA);
   if (!trustline) throw new Error('Esa cuenta no tiene trustline de HUELLA');
 
@@ -70,14 +76,17 @@ async function main() {
     const result = await server.submitTransaction(tx);
     console.log(restore ? 'Cuenta restaurada para recibir y usar Huellas.' : 'Cuenta suspendida para recibir y usar Huellas.');
     console.log(`tx: ${result.hash}`);
-    console.log(`${EXPLORER_TX}${result.hash}`);
+    console.log(`${net.explorerTx}${result.hash}`);
   } catch (err) {
     const appError = horizonToAppError(err);
     throw new Error(`${appError.message} (${appError.code})`);
   }
 }
 
-main().catch((err) => {
-  console.error(err?.message || err);
-  process.exit(1);
-});
+// Solo corre como CLI; importado (tests) expone revocarNetwork.
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(err?.message || err);
+    process.exit(1);
+  });
+}

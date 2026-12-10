@@ -1,5 +1,5 @@
 // Mapa de errores del contrato empremta-routes a mensajes en español.
-// Los discriminantes (1..10) son estables y los consume el backend (PRD §3.5,
+// Los discriminantes (1..11) son estables y los consume el backend (PRD §3.5,
 // §5.2): nunca reordenar ni renumerar. Fuente: contracts/empremta-routes/src/lib.rs.
 
 export const ROUTE_CONTRACT_ERRORS = {
@@ -12,7 +12,8 @@ export const ROUTE_CONTRACT_ERRORS = {
   7: 'El monto no es válido (tiene que ser mayor a 0 y no superar el tope)',
   8: 'El porcentaje en puntos básicos supera el tope permitido por el contrato',
   9: 'Esa referencia ya fue usada por el comercio',
-  10: 'La ruta no tiene sucesor definido'
+  10: 'La ruta no tiene sucesor definido',
+  11: 'No hay un admin pendiente: primero hay que proponerlo con propose_admin'
 };
 
 // Extrae el código de error del contrato de un mensaje de simulación/envío

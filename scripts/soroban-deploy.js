@@ -9,9 +9,12 @@
 //      data/soroban-<network>.json (data/ está en .gitignore).
 //
 // El guard de red vive en server/network.js: mainnet solo con
-// STELLAR_NETWORK=mainnet + CONFIRM_MAINNET=yes-i-know, y aun así en mainnet
-// este script frena después del paso 2 si el admin no es ISSUER (la multifirma
-// corre los pasos de administración con soroban-admin.js --xdr-out).
+// STELLAR_NETWORK=mainnet + CONFIRM_MAINNET=yes-i-know. El USDC del constructor
+// (inmutable) sale de resolveDeployUsdc: mismas reglas que buildConfig y, en
+// mainnet, exactamente el emisor de Circle; se valida antes de cualquier
+// transacción. El paso 3 corre solo si el admin on-chain (get_config) es la
+// cuenta fuente; si no, frena y los pasos de administración se preparan con
+// soroban-admin.js --xdr-out para la multifirma.
 //
 // Uso: npm run soroban:deploy
 
@@ -29,7 +32,7 @@ import {
   rpc,
   xdr
 } from '@stellar/stellar-sdk';
-import { resolveNetwork } from '../server/network.js';
+import { resolveDeployUsdc, resolveNetwork } from '../server/network.js';
 import { describeContractError } from '../server/routesErrors.js';
 import {
   SOROBAN_TX_FEE,
@@ -119,20 +122,28 @@ async function ensureSac(rpcServer, account, net, asset, label) {
   return { contractId, txHash };
 }
 
+// Solo el host: los proveedores de RPC suelen embeber la API key en la URL.
+function rpcHost(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return '(URL inválida)';
+  }
+}
+
 async function main() {
   const net = resolveNetwork(process.env);
+  // Validado antes de cualquier llamada de red: el SAC de USDC queda fijo en el
+  // constructor del contrato.
+  const { usdcMode, usdcIssuer } = resolveDeployUsdc(process.env, net);
   const keypair = sourceKeypair();
   const rpcServer = createRpcServer(net);
-  const issuerAccount = await rpcServer.getAccount(keypair.publicKey());
-  console.log(`Red: ${net.network} · RPC ${net.rpcUrl}`);
+  console.log(`Red: ${net.network} · RPC ${rpcHost(net.rpcUrl)}`);
   console.log(`Cuenta fuente (fees y firma): ${keypair.publicKey()}`);
+  console.log(`USDC: ${usdcMode} · emisor ${usdcIssuer}`);
+  const issuerAccount = await rpcServer.getAccount(keypair.publicKey());
 
   // 1. SACs de HUELLA y USDC (misma regla de emisor que server/stellar.js).
-  const usdcMode = process.env.USDC_MODE || 'mock';
-  if (!['mock', 'circle'].includes(usdcMode)) throw new Error('USDC_MODE debe ser "mock" o "circle".');
-  const usdcIssuer = usdcMode === 'circle'
-    ? requiredEnv('USDC_CIRCLE_ISSUER')
-    : requiredEnv('USDC_ISSUER_MOCK_PUB');
   const huella = new Asset('HUELLA', keypair.publicKey());
   const usdc = new Asset('USDC', usdcIssuer);
 
@@ -185,8 +196,13 @@ async function main() {
   }
   console.log(`ROUTES_CONTRACT_ID=${routesContractId}`);
 
-  const admin = process.env.ROUTES_ADMIN_PUB || keypair.publicKey();
-  if (net.network === 'mainnet' && admin !== keypair.publicKey()) {
+  // El paso 3 se decide con el admin on-chain, no con el .env: si el contrato ya
+  // pasó a la multifirma (o se desplegó así), ISSUER no puede firmar.
+  const onChainConfig = await simulateRead(rpcServer, keypair.publicKey(), net, routesContractId, 'get_config', []);
+  const admin = onChainConfig?.admin;
+  if (!admin) throw new Error('get_config no devolvió el admin del contrato; revisá el contract id.');
+  console.log(`Admin on-chain: ${admin}`);
+  if (admin !== keypair.publicKey()) {
     console.log('\nEl admin del contrato es otra cuenta (multifirma). El deploy ya está hecho;');
     console.log('los pasos de administración se preparan para firma externa con:');
     console.log('  node scripts/soroban-admin.js <comando> --xdr-out');

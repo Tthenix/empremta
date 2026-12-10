@@ -1,11 +1,9 @@
 import fs from 'node:fs';
 import dotenv from 'dotenv';
-import { resolveNetwork } from './network.js';
+import { resolveNetwork, resolveUsdc } from './network.js';
 
 dotenv.config({ quiet: true });
 
-const TESTNET_USDC_CIRCLE_ISSUER = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
-const MAINNET_USDC_CIRCLE_ISSUER = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
 const REDEEM_MODES = ['classic', 'contract'];
 
 // The deploy script writes data/soroban-<network>.json (data/ is gitignored);
@@ -22,19 +20,7 @@ function routesContractIdFromFile(network) {
 
 export function buildConfig(env = {}) {
   const net = resolveNetwork(env);
-  const usdcMode = env.USDC_MODE || 'mock';
-  if (!['mock', 'circle'].includes(usdcMode)) {
-    throw new Error('USDC_MODE debe ser "mock" o "circle".');
-  }
-  const demoMode = String(env.DEMO_MODE || 'true').toLowerCase() === 'true';
-  if (net.network === 'mainnet') {
-    if (usdcMode !== 'circle') {
-      throw new Error('En mainnet USDC_MODE debe ser "circle": no se emite USDC de prueba en la red real.');
-    }
-    if (demoMode) {
-      throw new Error('En mainnet DEMO_MODE debe ser "false": el modo demo queda prohibido en la red real.');
-    }
-  }
+  const { usdcMode, demoMode, usdcCircleIssuer } = resolveUsdc(env, net);
   const redeemMode = String(env.REDEEM_MODE || 'classic').toLowerCase();
   if (!REDEEM_MODES.includes(redeemMode)) {
     throw new Error(`REDEEM_MODE inválido: "${env.REDEEM_MODE}". Valores válidos: classic | contract.`);
@@ -53,7 +39,7 @@ export function buildConfig(env = {}) {
     routesContractId,
     routeId: env.ROUTE_ID || 'malvinas-mza',
     usdcMode,
-    usdcCircleIssuer: env.USDC_CIRCLE_ISSUER || (net.network === 'mainnet' ? MAINNET_USDC_CIRCLE_ISSUER : TESTNET_USDC_CIRCLE_ISSUER),
+    usdcCircleIssuer,
     issuerSecret: env.ISSUER_SECRET || '',
     issuerPub: env.ISSUER_PUB || '',
     centroSecret: env.CENTRO_SECRET || '',

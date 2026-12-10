@@ -21,7 +21,7 @@
     "soroban:deploy": "node scripts/soroban-deploy.js",
     "soroban:admin": "node scripts/soroban-admin.js",
     "test:network": "node --test server/network.test.js",
-    "test": "node --test server/*.test.js web/src/lib/*.test.js"
+    "test": "node --test server/*.test.js scripts/*.test.js web/src/lib/*.test.js"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "17.4.0",

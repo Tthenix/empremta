@@ -70,3 +70,48 @@ export function resolveNetwork(env = {}) {
   }
   return resolved;
 }
+
+// Emisores de USDC de Circle por red. Fuente única: la usan buildConfig
+// (server/config.js) y el deploy del contrato (scripts/soroban-deploy.js).
+export const USDC_CIRCLE_ISSUERS = {
+  testnet: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+  mainnet: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'
+};
+
+// Reglas de USDC/demo por red (las mismas que aplica buildConfig): en mainnet
+// USDC_MODE=circle y DEMO_MODE=false son obligatorios.
+export function resolveUsdc(env, net) {
+  const usdcMode = env.USDC_MODE || 'mock';
+  if (!['mock', 'circle'].includes(usdcMode)) {
+    throw new Error('USDC_MODE debe ser "mock" o "circle".');
+  }
+  const demoMode = String(env.DEMO_MODE || 'true').toLowerCase() === 'true';
+  if (net.network === 'mainnet') {
+    if (usdcMode !== 'circle') {
+      throw new Error('En mainnet USDC_MODE debe ser "circle": no se emite USDC de prueba en la red real.');
+    }
+    if (demoMode) {
+      throw new Error('En mainnet DEMO_MODE debe ser "false": el modo demo queda prohibido en la red real.');
+    }
+  }
+  return {
+    usdcMode,
+    demoMode,
+    usdcCircleIssuer: env.USDC_CIRCLE_ISSUER || USDC_CIRCLE_ISSUERS[net.network]
+  };
+}
+
+// USDC que el deploy hornea en el constructor del contrato (inmutable): mismas
+// reglas que buildConfig y, en mainnet, el emisor tiene que ser exactamente el
+// de Circle. Se llama antes de cualquier transacción.
+export function resolveDeployUsdc(env, net) {
+  const { usdcMode, usdcCircleIssuer } = resolveUsdc(env, net);
+  if (usdcMode === 'circle') {
+    if (net.network === 'mainnet' && usdcCircleIssuer !== USDC_CIRCLE_ISSUERS.mainnet) {
+      throw new Error(`USDC_CIRCLE_ISSUER (${usdcCircleIssuer}) no es el emisor de USDC de Circle en mainnet (${USDC_CIRCLE_ISSUERS.mainnet}). El SAC de USDC queda fijo en el contrato: no se despliega.`);
+    }
+    return { usdcMode, usdcIssuer: usdcCircleIssuer };
+  }
+  if (!env.USDC_ISSUER_MOCK_PUB) throw new Error('Falta USDC_ISSUER_MOCK_PUB en .env');
+  return { usdcMode, usdcIssuer: env.USDC_ISSUER_MOCK_PUB };
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveNetwork } from './network.js';
+import { USDC_CIRCLE_ISSUERS, resolveDeployUsdc, resolveNetwork } from './network.js';
 
 test('testnet por defecto: resuelve URLs y passphrase de testnet', () => {
   const net = resolveNetwork({});
@@ -110,4 +110,39 @@ test('mainnet confirmado sin SOROBAN_RPC_URL explícita es rechazado', () => {
     }),
     /SOROBAN_RPC_URL es obligatorio/
   );
+});
+
+// --- USDC del deploy (B1): mismas reglas que buildConfig + emisor Circle exacto en mainnet.
+const MAINNET_DEPLOY_ENV = {
+  STELLAR_NETWORK: 'mainnet',
+  CONFIRM_MAINNET: 'yes-i-know',
+  HORIZON_URL: 'https://horizon.example.com',
+  SOROBAN_RPC_URL: 'https://rpc.example.com',
+  USDC_MODE: 'circle',
+  DEMO_MODE: 'false'
+};
+
+test('resolveDeployUsdc: mainnet con USDC_MODE=mock lanza antes de cualquier transacción', () => {
+  const env = { ...MAINNET_DEPLOY_ENV, USDC_MODE: 'mock', USDC_ISSUER_MOCK_PUB: 'GMOCK' };
+  assert.throws(() => resolveDeployUsdc(env, resolveNetwork(env)), /USDC_MODE debe ser "circle"/);
+});
+
+test('resolveDeployUsdc: mainnet + circle con emisor distinto al de Circle lanza', () => {
+  const env = { ...MAINNET_DEPLOY_ENV, USDC_CIRCLE_ISSUER: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5' };
+  assert.throws(() => resolveDeployUsdc(env, resolveNetwork(env)), /emisor de USDC de Circle en mainnet/);
+});
+
+test('resolveDeployUsdc: mainnet + circle con el emisor de Circle (explícito o default) es válido', () => {
+  const explicit = { ...MAINNET_DEPLOY_ENV, USDC_CIRCLE_ISSUER: USDC_CIRCLE_ISSUERS.mainnet };
+  assert.deepEqual(resolveDeployUsdc(explicit, resolveNetwork(explicit)), {
+    usdcMode: 'circle',
+    usdcIssuer: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'
+  });
+  assert.equal(resolveDeployUsdc(MAINNET_DEPLOY_ENV, resolveNetwork(MAINNET_DEPLOY_ENV)).usdcIssuer, USDC_CIRCLE_ISSUERS.mainnet);
+});
+
+test('resolveDeployUsdc: testnet + mock usa USDC_ISSUER_MOCK_PUB (sin cambios)', () => {
+  const env = { USDC_ISSUER_MOCK_PUB: 'GMOCKISSUER' };
+  assert.deepEqual(resolveDeployUsdc(env, resolveNetwork(env)), { usdcMode: 'mock', usdcIssuer: 'GMOCKISSUER' });
+  assert.throws(() => resolveDeployUsdc({}, resolveNetwork({})), /Falta USDC_ISSUER_MOCK_PUB/);
 });

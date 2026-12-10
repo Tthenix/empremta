@@ -2,10 +2,10 @@ import { Horizon, Keypair, Operation, TransactionBuilder } from '@stellar/stella
 import { config } from '../server/config.js';
 import { horizonToAppError } from '../server/errors.js';
 import { configureHorizonTimeouts, horizonReadWithRetry } from '../server/horizon-utils.js';
+import { resolveNetwork } from '../server/network.js';
 
 configureHorizonTimeouts();
 
-const EXPLORER_TX = 'https://stellar.expert/explorer/testnet/tx/';
 const DOMAIN_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
 function usage() {
@@ -68,9 +68,10 @@ function issuerKeypair() {
 }
 
 async function main() {
-  if (!config.horizonUrl.includes('testnet')) {
-    throw new Error('Este script solo puede operar contra Stellar testnet');
-  }
+  // Mismo guard que el resto (server/network.js): mainnet solo con
+  // STELLAR_NETWORK=mainnet + CONFIRM_MAINNET=yes-i-know.
+  const net = resolveNetwork(process.env);
+  const explorerTx = `${net.explorerBase}/tx/`;
   const domain = parseDomain(process.argv.slice(2));
   assertValidHomeDomain(domain);
 
@@ -95,7 +96,7 @@ async function main() {
     const result = await server.submitTransaction(tx);
     console.log(`home_domain de ISSUER configurado: ${domain}`);
     console.log(`tx: ${result.hash}`);
-    console.log(`${EXPLORER_TX}${result.hash}`);
+    console.log(`${explorerTx}${result.hash}`);
   } catch (err) {
     const appError = horizonToAppError(err);
     throw new Error(`${appError.message} (${appError.code})`);
